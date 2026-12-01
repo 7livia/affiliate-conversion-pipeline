@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Conversions · Partnerhive{% endblock %}
+{% block nav %}<a href="/logout" id="logout">Sign out</a>{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Conversion report <small style="font-weight: normal; color: #777;">(times in UTC)</small></h2>
+  <form class="filters" method="get" action="/reports" id="report-filters">
+    <label>From <input type="date" name="start" id="start" value="{{ start or '' }}"></label>
+    <label>To <input type="date" name="end" id="end" value="{{ end or '' }}"></label>
+    <label>Advertiser
+      <select name="advertiser" id="advertiser">
+        <option value="">All advertisers</option>
+        {% for a in advertisers %}
+        <option value="{{ a }}" {% if a == selected %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit" id="run-report">Run report</button>
+  </form>
+
+  {% if error %}
+    <p class="error" id="report-error">{{ error }}</p>
+  {% else %}
+    <p id="row-count">{{ rows|length }} conversions</p>
+    <p><a id="export-csv" href="/reports/export?start={{ start }}&end={{ end }}&advertiser={{ selected|urlencode }}">Export CSV</a></p>
+    <div class="scroll">
+      <table id="conversions">
+        <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>{% for c in columns %}<td>{{ row[c] }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

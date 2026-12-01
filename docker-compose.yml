@@ -1,4 +1,6 @@
 services:
+  # ---------- Your system ----------
+
   # PostgreSQL database. Data lives in the "pgdata" volume,
   # so it survives restarts and rebuilds.
   db:
@@ -19,7 +21,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # Your system: scheduler, collectors and rules engine (for now, just setup).
+  # Scheduler, collectors and rules engine (for now, just setup).
   worker:
     build:
       context: .
@@ -29,6 +31,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    restart: unless-stopped
+
+  # ---------- Mock outside world ----------
+
+  # Mock network A: a simple, server-rendered affiliate portal.
+  # Open http://localhost:8001 in your browser (login: demo / demo).
+  partnerhive:
+    build:
+      context: .
+      dockerfile: mocks/partnerhive/Dockerfile
+    environment:
+      PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
+      PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
+    ports:
+      - "8001:8000"
     restart: unless-stopped
 
 volumes:
