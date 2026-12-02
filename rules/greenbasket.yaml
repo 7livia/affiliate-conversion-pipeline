@@ -1,0 +1,24 @@
+brand: Greenbasket
+source: referra
+vertical: meal-kits
+timezone: Europe/London
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+rules:
+  - name: cancelled
+    when: { status: cancelled }
+    then: reversed
+    reason: order cancelled
+
+  - name: under_minimum
+    when: { event: Sale, sale_amount_below: 25 }
+    then: ignored
+    reason: order under the £25 minimum
+
+  - name: first_order
+    when: { event: Sale }
+    then: sale
+    revenue: { fixed: 30, currency: GBP }

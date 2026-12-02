@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Referra</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #eef2f7; margin: 0; color: #1d2433; }
+    .topbar { background: #3b4cca; color: #fff; padding: 12px 24px; display: flex; gap: 20px; align-items: center; }
+    .topbar a { color: #dfe3ff; text-decoration: none; }
+    .topbar .spacer { flex: 1; }
+    .content { padding: 24px; }
+    .panel { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+    .filters { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+    .filters label { display: flex; flex-direction: column; font-size: 13px; gap: 4px; }
+    .tz-note { color: #667085; font-size: 13px; }
+    .spinner { color: #667085; padding: 16px 0; }
+    .rf-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+    .rf-table th, .rf-table td { padding: 7px 8px; border-bottom: 1px solid #eaecf0; text-align: left; white-space: nowrap; }
+    .rf-table th { background: #f8f9fc; }
+    .pager { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+    .error { color: #b42318; }
+    .scroll { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <strong>Referra</strong>
+    <a href="/app/reports">Transactions</a>
+    <a href="/app/settings">Settings</a>
+    <span class="spacer"></span>
+    <a href="#" class="signout">Sign out</a>
+  </div>
+  <div class="content"><div class="panel" id="root"></div></div>
+
+  <script>
+    const root = document.getElementById("root");
+    const view = location.pathname.split("/").pop();
+    const iso = (d) => d.toISOString().slice(0, 10);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    async function api(path, options) {
+      const res = await fetch(path, options);
+      if (res.status === 401) { location.href = "/login"; throw new Error("signed out"); }
+      if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
+      return res.json();
+    }
+
+    document.querySelector(".signout").addEventListener("click", async (e) => {
+      e.preventDefault();
+      await fetch("/api/logout", { method: "POST" });
+      location.href = "/login";
+    });
+
+    async function reports() {
+      const account = await api("/api/account");
+      const today = new Date();
+      const weekAgo = new Date(today.getTime() - 6 * 864e5);
+      root.innerHTML = `
+        <h2>Transactions</h2>
+        <p class="tz-note">All times shown in <span class="tz">${esc(account.timezone)}</span></p>
+        <div class="filters">
+          <label>From <input type="date" name="from" aria-label="From" value="${iso(weekAgo)}"></label>
+          <label>To <input type="date" name="to" aria-label="To" value="${iso(today)}"></label>
+          <button class="apply">Apply</button>
+        </div>
+        <div class="results"></div>`;
+      let page = 1;
+
+      async function load() {
+        const results = root.querySelector(".results");
+        results.innerHTML = `<div class="spinner" role="status">Loading transactions…</div>`;
+        const start = root.querySelector("[name=from]").value;
+        const end = root.querySelector("[name=to]").value;
+        try {
+          const data = await api(`/api/transactions?start=${start}&end=${end}&page=${page}`);
+          const head = ["Ref", "Time", "Merchant", "Action", "Sub ID", "Status", "Commission", "Order value", "Customer"];
+          const keys = ["ref", "time", "merchant", "action", "sub_id", "status", "commission", "order_value", "customer"];
+          results.innerHTML = `
+            <p class="summary">${data.total} transactions</p>
+            <div class="scroll"><table class="rf-table">
+              <thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
+              <tbody>${data.rows.map((r) => `<tr>${keys.map((k) => `<td>${esc(r[k])}</td>`).join("")}</tr>`).join("")}</tbody>
+            </table></div>
+            <div class="pager">
+              <button class="prev" ${data.page <= 1 ? "disabled" : ""}>Previous</button>
+              <span class="page-info">Page ${data.page} of ${data.pages}</span>
+              <button class="next" ${data.page >= data.pages ? "disabled" : ""}>Next</button>
+            </div>`;
+          results.querySelector(".prev").onclick = () => { page--; load(); };
+          results.querySelector(".next").onclick = () => { page++; load(); };
+        } catch (err) {
+          results.innerHTML = `<p class="error" role="alert">${esc(err.message)}</p>`;
+        }
+      }
+
+      root.querySelector(".apply").onclick = () => { page = 1; load(); };
+      load();
+    }
+
+    async function settings() {
+      const account = await api("/api/account");
+      root.innerHTML = `
+        <h2>Settings</h2>
+        <label>Reporting timezone
+          <select class="tz-select">${account.timezones.map((t) =>
+            `<option ${t === account.timezone ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+        </label>
+        <button class="save">Save</button> <span class="saved"></span>`;
+      root.querySelector(".save").onclick = async () => {
+        await api("/api/account", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timezone: root.querySelector(".tz-select").value }),
+        });
+        root.querySelector(".saved").textContent = "Saved";
+      };
+    }
+
+    (view === "settings" ? settings : reports)();
+  </script>
+</body>
+</html>

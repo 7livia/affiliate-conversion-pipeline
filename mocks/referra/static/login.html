@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Referra</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #eef2f7; margin: 0; }
+    .box { max-width: 340px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    h1 { color: #3b4cca; margin-top: 0; }
+    label { display: block; margin: 12px 0 4px; font-size: 14px; }
+    input { width: 100%; padding: 8px; box-sizing: border-box; }
+    button { margin-top: 16px; width: 100%; padding: 10px; background: #3b4cca; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+    .msg { color: #b42318; min-height: 1.2em; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Referra</h1>
+    <form class="signin">
+      <label for="f-email">Email</label>
+      <input id="f-email" type="email" autocomplete="username" required>
+      <label for="f-pass">Password</label>
+      <input id="f-pass" type="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+      <p class="msg" role="alert"></p>
+    </form>
+  </div>
+  <script>
+    document.querySelector(".signin").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.querySelector(".msg");
+      msg.textContent = "";
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("f-email").value,
+          password: document.getElementById("f-pass").value,
+        }),
+      });
+      if (res.ok) { location.href = "/app/reports"; }
+      else { msg.textContent = (await res.json()).detail; }
+    });
+  </script>
+</body>
+</html>

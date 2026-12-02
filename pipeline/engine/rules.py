@@ -26,6 +26,8 @@ class Condition(Strict):
     status: str | list[str] | None = None
     # Extra fields from the adapter (e.g. sub1) that must equal a value.
     fields: dict[str, str] = Field(default_factory=dict)
+    # Matches when the order value is known and below this amount.
+    sale_amount_below: Decimal | None = None
 
 
 class Revenue(Strict):

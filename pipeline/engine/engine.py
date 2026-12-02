@@ -37,6 +37,10 @@ def _matches(cond: Condition, row: SourceRow) -> bool:
         return False
     if not one_of(cond.status, row.status):
         return False
+    if cond.sale_amount_below is not None and (
+        row.sale_amount is None or row.sale_amount >= cond.sale_amount_below
+    ):
+        return False
     return all(
         row.extra.get(key, "").lower() == value.lower()
         for key, value in cond.fields.items()

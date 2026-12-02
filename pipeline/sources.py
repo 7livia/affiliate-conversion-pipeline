@@ -12,8 +12,10 @@ from zoneinfo import ZoneInfo
 
 from pipeline.adapters import clickwell as clickwell_adapter
 from pipeline.adapters import partnerhive as partnerhive_adapter
+from pipeline.adapters import referra as referra_adapter
 from pipeline.collectors import clickwell as clickwell_collector
 from pipeline.collectors import partnerhive as partnerhive_collector
+from pipeline.collectors import referra as referra_collector
 
 WINDOW_DAYS = 7  # conversions change after the fact, so re-pull a week
 
@@ -51,7 +53,19 @@ def fetch_clickwell():
     )
 
 
+def fetch_referra():
+    # Referra's date range depends on the account timezone, which the
+    # collector reads from the page itself.
+    return referra_collector.collect(
+        base_url=os.environ["REFERRA_URL"],
+        email=os.environ["REFERRA_EMAIL"],
+        password=os.environ["REFERRA_PASSWORD"],
+        window_days=WINDOW_DAYS,
+    )
+
+
 SOURCES = [
     Source("partnerhive", fetch_partnerhive, partnerhive_adapter.parse, "text/csv"),
+    Source("referra", fetch_referra, referra_adapter.parse, "application/json"),
     Source("clickwell", fetch_clickwell, clickwell_adapter.parse, "application/json"),
 ]

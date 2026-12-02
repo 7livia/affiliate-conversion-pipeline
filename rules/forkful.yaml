@@ -1,0 +1,21 @@
+brand: Forkful
+source: referra
+vertical: meal-kits
+timezone: Europe/London
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+rules:
+  - name: cancelled
+    when: { status: cancelled }
+    then: reversed
+    reason: order cancelled
+
+  - name: first_order
+    when: { event: Sale }
+    then: sale
+    revenue: { fixed: 35, currency: GBP }
+    # Referra lists repeat orders too; only a customer's first one pays.
+    dedupe: { field: customer }

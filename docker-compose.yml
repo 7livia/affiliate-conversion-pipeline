@@ -34,12 +34,17 @@ services:
       PARTNERHIVE_URL: http://partnerhive:8000
       PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
       PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
+      REFERRA_URL: http://referra:8000
+      REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
+      REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
       CLICKWELL_URL: http://clickwell:8000
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
     depends_on:
       db:
         condition: service_healthy
       partnerhive:
+        condition: service_healthy
+      referra:
         condition: service_healthy
       clickwell:
         condition: service_healthy
@@ -61,6 +66,24 @@ services:
     healthcheck:
       # The slim Python image has no curl, so Python itself checks the page.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/login')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Mock network B: a JavaScript single-page portal, harder to scrape.
+  # Open http://localhost:8002 (login: demo@example.com / demo).
+  referra:
+    build:
+      context: .
+      dockerfile: mocks/referra/Dockerfile
+    environment:
+      REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
+      REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
+    ports:
+      - "8002:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
       timeout: 3s
       retries: 10

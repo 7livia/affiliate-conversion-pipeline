@@ -1,0 +1,19 @@
+brand: Brightroof
+source: referra
+vertical: solar
+timezone: America/Denver
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+rules:
+  - name: disqualified
+    when: { status: disqualified }
+    then: reversed
+    reason: lead disqualified by the advertiser
+
+  - name: lead
+    when: { event: Lead }
+    then: lead
+    revenue: { fixed: 150, currency: USD }

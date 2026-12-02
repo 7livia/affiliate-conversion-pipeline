@@ -1,0 +1,13 @@
+{"account_timezone": "America/Chicago", "start": "2026-11-20", "end": "2026-11-26", "pages": 1,
+ "headers": ["Ref", "Time", "Merchant", "Action", "Sub ID", "Status", "Commission", "Order value", "Customer"],
+ "rows": [
+  ["RF-1", "20/11/2026 10:00", "Brightroof", "Lead", "7faaaaaaaaaaaaaa", "Confirmed", "$150.00", "—", "—"],
+  ["RF-2", "20/11/2026 11:00", "Brightroof", "Lead", "7fbbbbbbbbbbbbbb", "Disqualified", "$150.00", "—", "—"],
+  ["RF-3", "19/11/2026 23:30", "Brightroof", "Lead", "7fcccccccccccccc", "Confirmed", "$150.00", "—", "—"],
+  ["RF-4", "20/11/2026 06:00", "Forkful", "Sale", "7fdddddddddddddd", "Confirmed", "£35.00", "£48.90", "cu_repeat01"],
+  ["RF-5", "22/11/2026 06:00", "Forkful", "Sale", "7fdddddddddddddd", "Confirmed", "£0.00", "£51.30", "cu_repeat01"],
+  ["RF-6", "20/11/2026 18:30", "Forkful", "Sale", "7feeeeeeeeeeeeee", "Confirmed", "£35.00", "£1,035.50", "cu_bigorder"],
+  ["RF-7", "20/11/2026 07:00", "Greenbasket", "Sale", "7f11111111111111", "Confirmed", "£30.00", "£22.50", "cu_small001"],
+  ["RF-8", "20/11/2026 08:00", "Greenbasket", "Sale", "7f22222222222222", "Confirmed", "£30.00", "£25.00", "cu_edge0001"],
+  ["RF-9", "20/11/2026 09:00", "Greenbasket", "Sale", "7f33333333333333", "Cancelled", "£30.00", "£40.00", "cu_cancel01"]
+ ]}
