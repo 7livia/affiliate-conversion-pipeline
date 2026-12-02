@@ -74,7 +74,9 @@
         const end = root.querySelector("[name=to]").value;
         try {
           const data = await api(`/api/transactions?start=${start}&end=${end}&page=${page}`);
-          const head = ["Ref", "Time", "Merchant", "Action", "Sub ID", "Status", "Commission", "Order value", "Customer"];
+          const head = data.layout === "v2"
+            ? ["Ref", "Time", "Merchant", "Action", "Click ref", "Status", "Earnings", "Basket", "Customer"]
+            : ["Ref", "Time", "Merchant", "Action", "Sub ID", "Status", "Commission", "Order value", "Customer"];
           const keys = ["ref", "time", "merchant", "action", "sub_id", "status", "commission", "order_value", "customer"];
           results.innerHTML = `
             <p class="summary">${data.total} transactions</p>

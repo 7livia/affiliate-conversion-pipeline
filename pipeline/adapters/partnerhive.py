@@ -5,6 +5,7 @@ import io
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+from pipeline.errors import PermanentError
 from pipeline.models import SourceRow
 
 SOURCE = "partnerhive"
@@ -15,7 +16,7 @@ REQUIRED_COLUMNS = {
 }
 
 
-class AdapterError(Exception):
+class AdapterError(PermanentError):
     """The export doesn't look like what we expect (e.g. the portal changed)."""
 
 

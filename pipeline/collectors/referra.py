@@ -3,6 +3,11 @@
 The scraper reads the transactions table page by page, the way a person
 would. It finds elements by their labels and visible text (Referra has no
 stable IDs) and waits for the data to load instead of assuming it's there.
+
+Referra sometimes signs you out mid-session. When that happens the scraper
+signs in again and re-reads the table from the start (rows can shift
+between pages while new transactions arrive, so resuming halfway risks
+missing rows). Any row read twice is dropped later, during ingestion.
 """
 
 import json
@@ -12,34 +17,91 @@ import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
+
+from pipeline.errors import PermanentError, SourceError, TemporaryError
 
 log = logging.getLogger(__name__)
 
 TIMEOUT_MS = 30_000
 MAX_PAGES = 100
+MAX_SIGN_INS = 4
+LOADED = ".results .page-info, .results .error, form.signin"
 
 
-class CollectorError(Exception):
+class SessionExpired(Exception):
     pass
 
 
-def _wait_for_results(page, expected_page: int):
+def _sign_in(page, base_url, email, password):
+    page.goto(f"{base_url}/login")
+    page.get_by_label("Email").fill(email)
+    page.get_by_label("Password").fill(password)
+    page.get_by_role("button", name="Sign in").click()
+    try:
+        page.wait_for_url("**/app/reports", timeout=10_000)
+    except PlaywrightTimeout:
+        message = page.locator(".msg").inner_text().strip()
+        if message:
+            raise PermanentError(f"Login failed: {message}")
+        raise TemporaryError("Login did not complete in time")
+
+
+def _wait_for_results(page, expected_page: int) -> int:
     """The table is replaced by a spinner on every load, so waiting for the
     pager to reappear means the new data is on screen, never stale data."""
-    page.wait_for_selector(".results .page-info, .results .error")
+    page.wait_for_selector(LOADED)
+    if page.locator("form.signin").count():
+        raise SessionExpired()
     error = page.locator(".results .error")
     if error.count():
-        raise CollectorError(f"Portal error: {error.inner_text()}")
+        raise TemporaryError(f"Portal error: {error.inner_text()}")
     info = page.locator(".results .page-info").inner_text()
     match = re.search(r"Page (\d+) of (\d+)", info)
     if not match:
-        raise CollectorError(f"Unexpected pager text: {info!r}")
+        raise PermanentError(f"Unexpected pager text: {info!r} (layout changed?)")
     current, total = int(match[1]), int(match[2])
     if current != expected_page:
-        raise CollectorError(f"Expected page {expected_page}, portal shows {current}")
+        raise TemporaryError(f"Expected page {expected_page}, portal shows {current}")
     return total
+
+
+def _read_table(page, window_days):
+    """One full pass over the table. Returns (timezone, start, end, headers, rows)."""
+    # The page starts loading a default report on its own. Let that
+    # finish first: if we click Apply while it's still in flight, its
+    # late response can overwrite our results (a real race condition
+    # in this portal, caught by the page-number check).
+    page.wait_for_selector(LOADED)
+    if page.locator("form.signin").count():
+        raise SessionExpired()
+
+    # The account's timezone decides how times are displayed and which
+    # day a date filter means, so read it from the page every time.
+    tz_name = page.locator(".tz-note .tz").inner_text().strip()
+    tz = ZoneInfo(tz_name)
+    end = datetime.now(tz).date()
+    start = end - timedelta(days=window_days - 1)
+
+    page.get_by_label("From").fill(start.isoformat())
+    page.get_by_label("To").fill(end.isoformat())
+    page.get_by_role("button", name="Apply").click()
+    total_pages = _wait_for_results(page, 1)
+    if total_pages > MAX_PAGES:
+        raise PermanentError(f"{total_pages} pages is more than the {MAX_PAGES} limit")
+
+    headers = page.locator(".rf-table thead th").all_inner_texts()
+    rows = []
+    for number in range(1, total_pages + 1):
+        if number > 1:
+            page.get_by_role("button", name="Next").click()
+            _wait_for_results(page, number)
+        for tr in page.locator(".rf-table tbody tr").all():
+            rows.append(tr.locator("td").all_inner_texts())
+        log.info("Read page %d of %d", number, total_pages)
+    return tz_name, start, end, headers, rows
 
 
 def collect(base_url: str, email: str, password: str, window_days: int) -> bytes:
@@ -52,57 +114,33 @@ def collect(base_url: str, email: str, password: str, window_days: int) -> bytes
             page = browser.new_page()
             page.set_default_timeout(TIMEOUT_MS)
 
-            log.info("Logging in to %s", base_url)
-            page.goto(f"{base_url}/login")
-            page.get_by_label("Email").fill(email)
-            page.get_by_label("Password").fill(password)
-            page.get_by_role("button", name="Sign in").click()
-            try:
-                page.wait_for_url("**/app/reports", timeout=10_000)
-            except PlaywrightTimeout:
-                message = page.locator(".msg").inner_text().strip()
-                raise CollectorError(f"Login failed: {message or 'no response'}")
+            for sign_in in range(1, MAX_SIGN_INS + 1):
+                log.info("Signing in to %s (sign-in %d)", base_url, sign_in)
+                _sign_in(page, base_url, email, password)
+                try:
+                    tz_name, start, end, headers, rows = _read_table(page, window_days)
+                    break
+                except SessionExpired:
+                    log.info("Session expired mid-read; signing in again "
+                             "and re-reading from page 1.")
+            else:
+                raise TemporaryError(f"Session expired {MAX_SIGN_INS} times in a row")
 
-            # The page starts loading a default report on its own. Let that
-            # finish first: if we click Apply while it's still in flight, its
-            # late response can overwrite our results (a real race condition
-            # in this portal, caught by the page-number check below).
-            page.wait_for_selector(".results .page-info, .results .error")
-
-            # The account's timezone decides how times are displayed and
-            # which day a date filter means, so read it from the page.
-            tz_name = page.locator(".tz-note .tz").inner_text().strip()
-            tz = ZoneInfo(tz_name)
-            end = datetime.now(tz).date()
-            start = end - timedelta(days=window_days - 1)
-            log.info("Account timezone %s; range %s to %s", tz_name, start, end)
-
-            page.get_by_label("From").fill(start.isoformat())
-            page.get_by_label("To").fill(end.isoformat())
-            page.get_by_role("button", name="Apply").click()
-            total_pages = _wait_for_results(page, 1)
-
-            headers = page.locator(".rf-table thead th").all_inner_texts()
-            rows = []
-            for number in range(1, total_pages + 1):
-                if number > MAX_PAGES:
-                    raise CollectorError(f"Stopped after {MAX_PAGES} pages")
-                if number > 1:
-                    page.get_by_role("button", name="Next").click()
-                    _wait_for_results(page, number)
-                for tr in page.locator(".rf-table tbody tr").all():
-                    rows.append(tr.locator("td").all_inner_texts())
-                log.info("Read page %d of %d", number, total_pages)
-
+            log.info("Account timezone %s; %s to %s; %d rows", tz_name, start, end, len(rows))
             return json.dumps({
                 "account_timezone": tz_name,
                 "start": start.isoformat(),
                 "end": end.isoformat(),
-                "pages": total_pages,
+                "sign_ins": sign_in,
                 "headers": headers,
                 "rows": rows,
             }, ensure_ascii=False).encode("utf-8")
+        except SourceError:
+            raise
         except PlaywrightTimeout as exc:
-            raise CollectorError(f"Timed out waiting for the portal: {exc}") from exc
+            raise TemporaryError(f"Timed out waiting for the portal: "
+                                 f"{str(exc).splitlines()[0]}") from exc
+        except PlaywrightError as exc:
+            raise TemporaryError(f"Browser error: {str(exc).splitlines()[0]}") from exc
         finally:
             browser.close()

@@ -18,6 +18,7 @@ from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
+from pipeline.errors import PermanentError
 from pipeline.models import SourceRow
 
 SOURCE = "email"
@@ -29,7 +30,7 @@ MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 
 
-class AdapterError(Exception):
+class AdapterError(PermanentError):
     pass
 
 

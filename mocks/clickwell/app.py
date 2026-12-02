@@ -8,9 +8,13 @@ results are paginated, so a client has to follow next_page.
 """
 
 import os
+import time as clock
 from datetime import date, datetime, time, timedelta
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import JSONResponse
+
+from mocks import chaos
 
 from mocks.datagen.clickwell import ACCOUNT_TZ, generate
 
@@ -20,6 +24,10 @@ MAX_PER_PAGE = 50
 
 app = FastAPI(title="Clickwell API (mock)")
 CONVERSIONS = generate()
+
+# Rate limit: at most one request every RATE_SECONDS per API key.
+RATE_SECONDS = 2.0
+_last_request = {}
 
 
 def _public(row):
@@ -41,6 +49,16 @@ def conversions(
 ):
     if x_api_key != API_KEY:
         raise HTTPException(401, detail={"error": "invalid_api_key"})
+    if chaos.enabled():
+        now = clock.monotonic()
+        waited = now - _last_request.get(x_api_key, 0.0)
+        if waited < RATE_SECONDS:
+            retry_after = max(1, round(RATE_SECONDS - waited + 0.5))
+            return JSONResponse({"error": "rate_limited"}, status_code=429,
+                                headers={"Retry-After": str(retry_after)})
+        _last_request[x_api_key] = now
+        if chaos.chance(0.1):
+            return JSONResponse({"error": "internal_error"}, status_code=500)
     if from_ > to:
         raise HTTPException(400, detail={"error": "from must be before to"})
     if (to - from_).days + 1 > MAX_RANGE_DAYS:

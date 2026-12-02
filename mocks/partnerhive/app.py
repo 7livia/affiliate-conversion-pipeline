@@ -4,9 +4,11 @@ A deliberately simple, server-rendered site: log in, pick a date range,
 view a table, export CSV. Reports are always in UTC.
 """
 
+import asyncio
 import csv
 import io
 import os
+import random
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -15,6 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
+from mocks import chaos
 from mocks.datagen.partnerhive import COLUMNS, generate
 
 USERNAME = os.environ.get("PARTNERHIVE_USERNAME", "demo")
@@ -32,6 +35,25 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 # adding new conversions while the system runs.
 CONVERSIONS = generate()
 ADVERTISERS = sorted({row["Advertiser"] for row in CONVERSIONS})
+
+
+OUTAGE_PAGE = """<!doctype html><html><body>
+<h1 id="service-error">503 Service temporarily unavailable</h1>
+<p>Partnerhive reporting is under heavy load. Please try again shortly.</p>
+</body></html>"""
+
+
+@app.middleware("http")
+async def misbehave(request: Request, call_next):
+    """Report pages are sometimes very slow, sometimes down for a moment."""
+    if chaos.enabled() and request.url.path == "/reports":
+        if chaos.chance(0.08):
+            await asyncio.sleep(45)  # longer than a sensible client timeout
+        elif chaos.chance(0.08):
+            return HTMLResponse(OUTAGE_PAGE, status_code=503)
+        else:
+            await asyncio.sleep(random.uniform(0.2, 2.0))
+    return await call_next(request)
 
 
 def _logged_in(request: Request) -> bool:

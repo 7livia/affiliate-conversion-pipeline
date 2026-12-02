@@ -8,7 +8,7 @@ WORKDIR /app
 COPY mocks/referra/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY mocks/__init__.py ./mocks/__init__.py
+COPY mocks/__init__.py mocks/chaos.py ./mocks/
 COPY mocks/datagen/ ./mocks/datagen/
 COPY mocks/referra/ ./mocks/referra/
 

@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    text,
     JSON,
     Date,
     DateTime,
@@ -45,6 +46,10 @@ class Run(Base):
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rows_received: Mapped[int | None]
+    # How many tries the collection took (retries after temporary errors)
+    attempts: Mapped[int | None]
+    # temporary | permanent | unexpected (a bug in our own code)
+    error_kind: Mapped[str | None] = mapped_column(String(20))
     error: Mapped[str | None] = mapped_column(Text)
 
     raw_reports: Mapped[list["RawReport"]] = relationship(back_populates="run")
@@ -120,6 +125,22 @@ def get_session_factory(engine):
     return sessionmaker(bind=engine)
 
 
+# Columns added after a table first existed. create_all() never changes an
+# existing table, so these are added here, safely and only if missing.
+# (A larger project would use Alembic for this.)
+ADDED_COLUMNS = [
+    ("conversions", "dedupe_key", "VARCHAR(200)"),
+    ("runs", "attempts", "INTEGER"),
+    ("runs", "error_kind", "VARCHAR(20)"),
+]
+
+
 def init_db(engine):
-    """Create any tables that don't exist yet."""
+    """Create any tables that don't exist yet, then add any newer columns."""
     Base.metadata.create_all(engine)
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        for table, column, sql_type in ADDED_COLUMNS:
+            conn.execute(text(
+                f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} {sql_type}"))

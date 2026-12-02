@@ -4,12 +4,13 @@ import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+from pipeline.errors import PermanentError
 from pipeline.models import SourceRow
 
 SOURCE = "clickwell"
 
 
-class AdapterError(Exception):
+class AdapterError(PermanentError):
     pass
 
 

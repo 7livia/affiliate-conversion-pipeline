@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
+from mocks import chaos
 from mocks.datagen.referra import generate
 
 EMAIL = os.environ.get("REFERRA_EMAIL", "demo@example.com")
@@ -28,6 +29,9 @@ TIMEZONES = ["America/Chicago", "America/New_York", "Europe/London", "UTC"]
 PAGE_SIZE = 25
 MAX_RANGE_DAYS = 31
 SYMBOLS = {"GBP": "£", "USD": "$", "EUR": "€"}
+# REFERRA_LAYOUT=v2 simulates Referra redesigning its table: a column is
+# renamed, which a careless scraper would silently get wrong.
+LAYOUT = os.environ.get("REFERRA_LAYOUT", "v1")
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Referra (mock)")
@@ -84,6 +88,10 @@ def api_login(body: Login, request: Request):
     if body.email != EMAIL or body.password != PASSWORD:
         raise HTTPException(401, detail="Incorrect email or password")
     request.session["user"] = EMAIL
+    # Sometimes this session will expire after a few more data requests,
+    # like a portal that signs you out in the middle of your work.
+    request.session["calls_left"] = (random.randint(3, 6)
+                                     if chaos.chance(0.35) else None)
     return {"ok": True}
 
 
@@ -115,6 +123,12 @@ def api_update_account(body: Settings, request: Request):
 @app.get("/api/transactions")
 async def api_transactions(request: Request, start: date, end: date, page: int = 1):
     _require_login(request)
+    calls_left = request.session.get("calls_left")
+    if calls_left is not None:
+        if calls_left <= 0:
+            request.session.clear()
+            raise HTTPException(401, detail="Your session has expired")
+        request.session["calls_left"] = calls_left - 1
     if start > end or (end - start).days + 1 > MAX_RANGE_DAYS:
         raise HTTPException(400, detail=f"Choose a range of up to {MAX_RANGE_DAYS} days")
 
@@ -130,6 +144,7 @@ async def api_transactions(request: Request, start: date, end: date, page: int =
     chunk = matching[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]
 
     return {
+        "layout": LAYOUT,
         "page": page,
         "pages": pages,
         "total": len(matching),

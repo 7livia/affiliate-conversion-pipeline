@@ -1,30 +1,41 @@
 """Logs into the Partnerhive portal with a real browser and downloads
-the conversion export, the same way a person would."""
+the conversion export, the same way a person would.
+
+Partnerhive's report page is sometimes very slow or briefly down (503);
+those raise TemporaryError so the run is retried. A rejected login or a
+refused date range raise PermanentError: retrying won't fix them.
+"""
 
 import logging
 import os
 from datetime import date
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
+
+from pipeline.errors import PermanentError, SourceError, TemporaryError
 
 log = logging.getLogger(__name__)
 
 TIMEOUT_MS = 30_000
+REPORT_OUTCOMES = "#report-filters, #login-error, #service-error"
 
 
-class CollectorError(Exception):
-    pass
+def _check_page(page):
+    """Raise the right error if the page that loaded is an error page."""
+    if page.locator("#service-error").count():
+        raise TemporaryError("Partnerhive is temporarily unavailable (503)")
+    if page.locator("#login-error").count():
+        raise PermanentError("Login rejected: check the username and password.")
 
 
 def collect(base_url: str, username: str, password: str,
             start: date, end: date) -> bytes:
     """Return the raw CSV bytes for the given date range."""
-    # Optional: use an installed Chrome instead of Playwright's own Chromium.
     executable = os.environ.get("CHROMIUM_EXECUTABLE") or None
 
     with sync_playwright() as p:
-        # --disable-dev-shm-usage avoids crashes from Docker's small shared memory.
         browser = p.chromium.launch(headless=True, executable_path=executable,
                                     args=["--disable-dev-shm-usage"])
         try:
@@ -36,18 +47,20 @@ def collect(base_url: str, username: str, password: str,
             page.fill("#username", username)
             page.fill("#password", password)
             page.click("#login-submit")
-            page.wait_for_load_state()
-            if page.locator("#login-error").count():
-                raise CollectorError("Login rejected: check the username and password.")
+            # Wait for whichever comes back: the report, a login error,
+            # or an outage page. Never assume the happy path.
+            page.wait_for_selector(REPORT_OUTCOMES)
+            _check_page(page)
 
             log.info("Running report %s to %s", start, end)
             page.fill("#start", start.isoformat())
             page.fill("#end", end.isoformat())
             page.click("#run-report")
-            page.wait_for_selector("#row-count, #report-error")
+            page.wait_for_selector("#row-count, #report-error, #service-error")
+            _check_page(page)
             if page.locator("#report-error").count():
                 message = page.inner_text("#report-error")
-                raise CollectorError(f"Portal refused the report: {message}")
+                raise PermanentError(f"Portal refused the report: {message}")
             log.info("Portal shows: %s", page.inner_text("#row-count"))
 
             with page.expect_download() as download_info:
@@ -55,7 +68,12 @@ def collect(base_url: str, username: str, password: str,
             path = download_info.value.path()
             with open(path, "rb") as f:
                 return f.read()
+        except SourceError:
+            raise
         except PlaywrightTimeout as exc:
-            raise CollectorError(f"Timed out waiting for the portal: {exc}") from exc
+            raise TemporaryError(f"Timed out waiting for the portal: "
+                                 f"{str(exc).splitlines()[0]}") from exc
+        except PlaywrightError as exc:  # e.g. connection refused
+            raise TemporaryError(f"Browser error: {str(exc).splitlines()[0]}") from exc
         finally:
             browser.close()

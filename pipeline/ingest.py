@@ -13,11 +13,33 @@ from sqlalchemy import select
 
 from pipeline.db import Conversion, RawReport, Run
 from pipeline.engine.engine import Decision, apply_rules
+from pipeline.errors import SourceError
 from pipeline.models import SourceRow
+from pipeline.retry import RetriesExhausted, with_retries
 
 log = logging.getLogger(__name__)
 
 TRACKED_FIELDS = ("type", "rule_applied", "revenue_usd", "local_date")
+ALERT_AFTER_FAILURES = 3
+
+
+def _drop_repeats(rows: list[SourceRow]) -> list[SourceRow]:
+    """The same conversion can appear twice in one pull (e.g. a portal's
+    pages shift while it's being read). Keep the last copy of each."""
+    latest = {(r.brand, r.conversion_id): r for r in rows}
+    return list(latest.values())
+
+
+def _warn_if_failing(session_factory, source: str):
+    with session_factory() as session:
+        recent = session.scalars(
+            select(Run.status).where(Run.source == source,
+                                     Run.status != "running")
+            .order_by(Run.id.desc()).limit(ALERT_AFTER_FAILURES)
+        ).all()
+    if len(recent) == ALERT_AFTER_FAILURES and all(s == "failed" for s in recent):
+        log.warning("[%s] ALERT: the last %d runs all failed. Needs a look.",
+                    source, ALERT_AFTER_FAILURES)
 
 
 def _first_seen(session, brands):
@@ -32,6 +54,10 @@ def _first_seen(session, brands):
     )
     seen = {}
     for brand, key, when, conv_key in rows:
+        # Times are stored in UTC. Some databases (SQLite, used in tests)
+        # hand them back without the timezone, so put it back.
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
         seen.setdefault((brand, key), (when, conv_key))
     return seen
 
@@ -51,7 +77,8 @@ def _save(session, decisions: list[Decision], raw_report_id: int):
             "click_id": r.click_id,
             "type": d.type,
             "rule_applied": d.rule_applied,
-            "event_time": r.event_time,
+            # Always store UTC; each brand's own date is in local_date.
+            "event_time": r.event_time.astimezone(timezone.utc),
             "local_date": d.local_date,
             "revenue_usd": d.revenue_usd,
             "original_amount": d.original_amount,
@@ -120,16 +147,27 @@ def run_source(
     rules: dict,
     fx,
     replaces_report_dates: bool = False,
+    retry_attempts: int = 3,
+    retry_base_delay: float = 15,
+    sleep=None,
 ):
-    """Run one source end to end and record the outcome in `runs`."""
+    """Run one source end to end and record the outcome in `runs`.
+
+    Fetching is retried after temporary errors. Permanent errors and bugs
+    fail the run straight away, with the reason recorded.
+    """
     with session_factory() as session:
         run = Run(source=source, status="running")
         session.add(run)
         session.commit()
         run_id = run.id
 
+    attempts = None
     try:
-        content = fetch()
+        retry_kwargs = {"sleep": sleep} if sleep else {}
+        content, attempts = with_retries(fetch, attempts=retry_attempts,
+                                         base_delay=retry_base_delay,
+                                         label=f"[{source}]", **retry_kwargs)
         content_hash = hashlib.sha256(content).hexdigest()
 
         with session_factory() as session:
@@ -141,6 +179,7 @@ def run_source(
             if last is not None and last.content_hash == content_hash:
                 run.status = "unchanged"
                 run.rows_received = 0
+                run.attempts = attempts
                 run.finished_at = datetime.now(timezone.utc)
                 session.commit()
                 log.info("[%s] Export identical to the last one, skipped.", source)
@@ -152,7 +191,7 @@ def run_source(
             session.add(raw)
             session.flush()  # gives raw.id without committing yet
 
-            rows = parse(content)
+            rows = _drop_repeats(parse(content))
             brands = sorted({r.brand for r in rows})
             decisions, unknown = apply_rules(rows, rules, fx,
                                              _first_seen(session, brands))
@@ -162,6 +201,7 @@ def run_source(
 
             run.status = "succeeded"
             run.rows_received = len(rows)
+            run.attempts = attempts
             run.finished_at = datetime.now(timezone.utc)
             session.commit()
 
@@ -175,10 +215,24 @@ def run_source(
                      source, len(unknown), ", ".join(names))
 
     except Exception as exc:
-        log.exception("[%s] Run failed", source)
+        if isinstance(exc, RetriesExhausted):
+            kind, attempts, message = "temporary", exc.attempts, str(exc)
+        elif isinstance(exc, SourceError):
+            kind = "permanent"
+            attempts = getattr(exc, "attempts", attempts)
+            message = f"{type(exc).__name__}: {exc}"
+        else:
+            kind, message = "unexpected", f"{type(exc).__name__}: {exc}"
+        if kind == "unexpected":
+            log.exception("[%s] Run failed with an unexpected error", source)
+        else:
+            log.error("[%s] Run failed (%s): %s", source, kind, message)
         with session_factory() as session:
             run = session.get(Run, run_id)
             run.status = "failed"
-            run.error = f"{type(exc).__name__}: {exc}"[:2000]
+            run.error_kind = kind
+            run.attempts = attempts
+            run.error = message[:2000]
             run.finished_at = datetime.now(timezone.utc)
             session.commit()
+        _warn_if_failing(session_factory, source)

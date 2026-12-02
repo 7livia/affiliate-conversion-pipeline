@@ -9,6 +9,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
+from pipeline.errors import PermanentError
 from pipeline.models import SourceRow
 
 SOURCE = "referra"
@@ -18,7 +19,7 @@ CURRENCY_SYMBOLS = {"£": "GBP", "$": "USD", "€": "EUR"}
 EMPTY = {"", "—", "-"}
 
 
-class AdapterError(Exception):
+class AdapterError(PermanentError):
     pass
 
 

@@ -67,6 +67,8 @@ services:
     environment:
       PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
       PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
+      # off | normal | high: how often this mock misbehaves
+      CHAOS: ${CHAOS:-normal}
     ports:
       - "8001:8000"
     healthcheck:
@@ -86,6 +88,9 @@ services:
     environment:
       REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
       REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
+      CHAOS: ${CHAOS:-normal}
+      # v2 simulates Referra redesigning its table (renamed columns)
+      REFERRA_LAYOUT: ${REFERRA_LAYOUT:-v1}
     ports:
       - "8002:8000"
     healthcheck:
@@ -103,6 +108,7 @@ services:
       dockerfile: mocks/clickwell/Dockerfile
     environment:
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
+      CHAOS: ${CHAOS:-normal}
     ports:
       - "8003:8000"
     healthcheck:

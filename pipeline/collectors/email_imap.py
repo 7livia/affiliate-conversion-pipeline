@@ -12,13 +12,11 @@ from datetime import datetime, timedelta, timezone
 from email.parser import BytesHeaderParser
 from email.utils import parseaddr
 
+from pipeline.errors import PermanentError, TemporaryError
+
 log = logging.getLogger(__name__)
 
 LOOKBACK_DAYS = 14
-
-
-class CollectorError(Exception):
-    pass
 
 
 def collect(host: str, port: int, username: str, password: str,
@@ -32,20 +30,23 @@ def collect(host: str, port: int, username: str, password: str,
     client_class = imaplib.IMAP4_SSL if use_ssl else imaplib.IMAP4
     try:
         with client_class(host, port, timeout=30) as imap:
-            imap.login(username, password)
+            try:
+                imap.login(username, password)
+            except imaplib.IMAP4.error as exc:
+                raise PermanentError(f"Mailbox login rejected: {exc}") from exc
             status, _ = imap.select("INBOX", readonly=True)
             if status != "OK":
-                raise CollectorError("Could not open INBOX")
+                raise TemporaryError("Could not open INBOX")
             status, data = imap.uid("SEARCH", None, "SINCE", since)
             if status != "OK":
-                raise CollectorError(f"IMAP search failed: {data}")
+                raise TemporaryError(f"IMAP search failed: {data}")
             uids = data[0].split()
 
             messages = []
             for uid in uids:
                 status, parts = imap.uid("FETCH", uid, "(RFC822)")
                 if status != "OK" or not parts or not isinstance(parts[0], tuple):
-                    raise CollectorError(f"Could not fetch message {uid!r}")
+                    raise TemporaryError(f"Could not fetch message {uid!r}")
                 raw = parts[0][1]
                 # Filter on the exact sender address, not a text search:
                 # news@kestrel-energy.example must not count as a report.
@@ -55,9 +56,9 @@ def collect(host: str, port: int, username: str, password: str,
                 messages.append({"uid": int(uid),
                                  "raw": base64.b64encode(raw).decode("ascii")})
     except imaplib.IMAP4.error as exc:
-        raise CollectorError(f"IMAP error: {exc}") from exc
-    except OSError as exc:
-        raise CollectorError(f"Mail server unreachable: {exc}") from exc
+        raise TemporaryError(f"IMAP error: {exc}") from exc
+    except OSError as exc:  # refused, reset, timed out
+        raise TemporaryError(f"Mail server unreachable: {exc}") from exc
 
     log.info("%d message(s) in mailbox, %d from %s", len(uids), len(messages), sender)
     return json.dumps({"sender": sender, "since": since,
