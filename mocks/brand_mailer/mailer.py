@@ -1,0 +1,53 @@
+"""Plays Kestrel Energy: emails a daily appointments report.
+
+On startup it sends the last 7 days of reports (so the demo has data right
+away), then sends yesterday's report every morning after 06:00 Chicago time.
+"""
+
+import logging
+import os
+import smtplib
+import time
+from datetime import datetime, timedelta
+
+from mocks.datagen.kestrel import TZ, appointments_for, backfill_messages, build_report
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s mailer: %(message)s")
+log = logging.getLogger()
+
+SMTP_HOST = os.environ.get("SMTP_HOST", "mailserver")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "3025"))
+CHECK_EVERY_SECONDS = 600
+
+
+def send(messages):
+    for attempt in range(1, 31):
+        try:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=10) as smtp:
+                for msg in messages:
+                    smtp.send_message(msg)
+                    log.info("Sent: %s", msg["Subject"])
+            return
+        except OSError as exc:
+            # The mail server may still be starting up.
+            log.info("Mail server not ready (%s), retrying in 5s [%d/30]", exc, attempt)
+            time.sleep(5)
+    raise RuntimeError("Mail server never became reachable")
+
+
+def main():
+    today = datetime.now(TZ).date()
+    send(backfill_messages(today))
+    last_sent = today - timedelta(days=1)
+
+    while True:
+        now = datetime.now(TZ)
+        yesterday = now.date() - timedelta(days=1)
+        if yesterday > last_sent and now.hour >= 6:
+            send([build_report(yesterday, appointments_for(yesterday))])
+            last_sent = yesterday
+        time.sleep(CHECK_EVERY_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

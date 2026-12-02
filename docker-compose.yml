@@ -37,6 +37,10 @@ services:
       REFERRA_URL: http://referra:8000
       REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
       REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
+      IMAP_HOST: mailserver
+      IMAP_PORT: "3143"
+      IMAP_USERNAME: reports@affiliates.local
+      IMAP_PASSWORD: ${IMAP_PASSWORD:-demo}
       CLICKWELL_URL: http://clickwell:8000
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
     depends_on:
@@ -48,6 +52,8 @@ services:
         condition: service_healthy
       clickwell:
         condition: service_healthy
+      mailserver:
+        condition: service_started
     restart: unless-stopped
 
   # ---------- Mock outside world ----------
@@ -104,6 +110,32 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  # A local test mail server (GreenMail): real SMTP and IMAP, but the mail
+  # never leaves Docker and lives only in memory. Any password is accepted,
+  # and mailboxes are created automatically.
+  mailserver:
+    image: greenmail/standalone:2.0.1
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp
+        -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.auth.disabled
+    restart: unless-stopped
+
+  # Plays Kestrel Energy: emails a daily appointments report to the mailbox.
+  brand-mailer:
+    build:
+      context: .
+      dockerfile: mocks/brand_mailer/Dockerfile
+    environment:
+      SMTP_HOST: mailserver
+      SMTP_PORT: "3025"
+    depends_on:
+      mailserver:
+        condition: service_started
     restart: unless-stopped
 
 volumes:

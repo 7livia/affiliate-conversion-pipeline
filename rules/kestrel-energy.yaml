@@ -1,0 +1,20 @@
+brand: Kestrel Energy
+source: email
+vertical: solar
+timezone: America/Chicago
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+# Kestrel pays $200 for every appointment the homeowner actually kept.
+rules:
+  - name: kept
+    when: { event: Appointment, status: kept }
+    then: lead
+    revenue: { fixed: 200, currency: USD }
+
+  - name: not_kept
+    when: { event: Appointment, status: [no-show, rescheduled] }
+    then: ignored
+    reason: appointment not kept, not payable

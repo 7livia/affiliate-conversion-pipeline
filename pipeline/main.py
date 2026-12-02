@@ -41,7 +41,8 @@ def main():
         # the failure and returns.
         for source in SOURCES:
             run_source(session_factory, source.name, source.fetch,
-                       source.parse, source.content_type, rules, fx)
+                       source.parse, source.content_type, rules, fx,
+                       replaces_report_dates=source.replaces_report_dates)
         log.info("Next collection in %d minutes.", INTERVAL_MINUTES)
         time.sleep(INTERVAL_MINUTES * 60)
 

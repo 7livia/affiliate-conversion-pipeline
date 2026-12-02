@@ -6,7 +6,7 @@ collect -> store raw (skip if identical) -> adapt -> apply rules -> save.
 import gzip
 import hashlib
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Callable
 
 from sqlalchemy import select
@@ -80,6 +80,37 @@ def _save(session, decisions: list[Decision], raw_report_id: int):
     return counts
 
 
+def _retire_missing(session, rows: list[SourceRow], raw_report_id: int) -> int:
+    """For sources that send a complete report per day (email), a conversion
+    that was in an earlier version of a day's report but not in the latest
+    one is no longer counted. History keeps what it used to be."""
+    present = {}
+    for r in rows:
+        key = (r.source, r.brand, date.fromisoformat(r.extra["report_date"]))
+        present.setdefault(key, set()).add(r.conversion_id)
+
+    retired = 0
+    for (source, brand, report_day), keys in present.items():
+        stale = session.scalars(select(Conversion).where(
+            Conversion.source == source,
+            Conversion.brand == brand,
+            Conversion.local_date == report_day,
+            Conversion.conversion_key.not_in(keys),
+        ))
+        for conv in stale:
+            if conv.rule_applied.startswith("removed:"):
+                continue
+            previous = {f: str(getattr(conv, f)) for f in TRACKED_FIELDS}
+            previous["until"] = datetime.now(timezone.utc).isoformat()
+            conv.history = [*conv.history, previous]
+            conv.type = "ignored"
+            conv.revenue_usd = None
+            conv.rule_applied = f"removed: not in the latest report for {report_day}"
+            conv.raw_report_id = raw_report_id
+            retired += 1
+    return retired
+
+
 def run_source(
     session_factory,
     source: str,
@@ -88,6 +119,7 @@ def run_source(
     content_type: str,
     rules: dict,
     fx,
+    replaces_report_dates: bool = False,
 ):
     """Run one source end to end and record the outcome in `runs`."""
     with session_factory() as session:
@@ -125,6 +157,8 @@ def run_source(
             decisions, unknown = apply_rules(rows, rules, fx,
                                              _first_seen(session, brands))
             counts = _save(session, decisions, raw.id)
+            if replaces_report_dates:
+                counts["removed"] = _retire_missing(session, rows, raw.id)
 
             run.status = "succeeded"
             run.rows_received = len(rows)

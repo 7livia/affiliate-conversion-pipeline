@@ -11,9 +11,11 @@ from typing import Callable
 from zoneinfo import ZoneInfo
 
 from pipeline.adapters import clickwell as clickwell_adapter
+from pipeline.adapters import kestrel_email as kestrel_adapter
 from pipeline.adapters import partnerhive as partnerhive_adapter
 from pipeline.adapters import referra as referra_adapter
 from pipeline.collectors import clickwell as clickwell_collector
+from pipeline.collectors import email_imap
 from pipeline.collectors import partnerhive as partnerhive_collector
 from pipeline.collectors import referra as referra_collector
 
@@ -26,6 +28,9 @@ class Source:
     fetch: Callable[[], bytes]
     parse: Callable[[bytes], list]
     content_type: str
+    # True for sources that send a complete report per day, where a newer
+    # report replaces the older one instead of adding to it.
+    replaces_report_dates: bool = False
 
 
 def _window(tz):
@@ -64,8 +69,21 @@ def fetch_referra():
     )
 
 
+def fetch_kestrel_email():
+    return email_imap.collect(
+        host=os.environ["IMAP_HOST"],
+        port=int(os.environ.get("IMAP_PORT", "143")),
+        username=os.environ["IMAP_USERNAME"],
+        password=os.environ["IMAP_PASSWORD"],
+        sender=kestrel_adapter.SENDER,
+        use_ssl=os.environ.get("IMAP_SSL", "false").lower() == "true",
+    )
+
+
 SOURCES = [
     Source("partnerhive", fetch_partnerhive, partnerhive_adapter.parse, "text/csv"),
     Source("referra", fetch_referra, referra_adapter.parse, "application/json"),
     Source("clickwell", fetch_clickwell, clickwell_adapter.parse, "application/json"),
+    Source("email", fetch_kestrel_email, kestrel_adapter.parse, "application/json",
+           replaces_report_dates=True),
 ]
