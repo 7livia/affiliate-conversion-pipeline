@@ -1,0 +1,57 @@
+"""Every source the worker collects from, in one place.
+
+A source is: how to fetch raw content, how to parse it, and what kind of
+content it is. Adding a network means adding an entry here.
+"""
+
+import os
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from typing import Callable
+from zoneinfo import ZoneInfo
+
+from pipeline.adapters import clickwell as clickwell_adapter
+from pipeline.adapters import partnerhive as partnerhive_adapter
+from pipeline.collectors import clickwell as clickwell_collector
+from pipeline.collectors import partnerhive as partnerhive_collector
+
+WINDOW_DAYS = 7  # conversions change after the fact, so re-pull a week
+
+
+@dataclass(frozen=True)
+class Source:
+    name: str
+    fetch: Callable[[], bytes]
+    parse: Callable[[bytes], list]
+    content_type: str
+
+
+def _window(tz):
+    """Last WINDOW_DAYS days, as dates in the network's own timezone."""
+    end = datetime.now(tz).date()
+    return end - timedelta(days=WINDOW_DAYS - 1), end
+
+
+def fetch_partnerhive():
+    start, end = _window(timezone.utc)  # Partnerhive dates are UTC
+    return partnerhive_collector.collect(
+        base_url=os.environ["PARTNERHIVE_URL"],
+        username=os.environ["PARTNERHIVE_USERNAME"],
+        password=os.environ["PARTNERHIVE_PASSWORD"],
+        start=start, end=end,
+    )
+
+
+def fetch_clickwell():
+    start, end = _window(ZoneInfo("America/New_York"))  # account timezone
+    return clickwell_collector.collect(
+        base_url=os.environ["CLICKWELL_URL"],
+        api_key=os.environ["CLICKWELL_API_KEY"],
+        start=start, end=end,
+    )
+
+
+SOURCES = [
+    Source("partnerhive", fetch_partnerhive, partnerhive_adapter.parse, "text/csv"),
+    Source("clickwell", fetch_clickwell, clickwell_adapter.parse, "application/json"),
+]

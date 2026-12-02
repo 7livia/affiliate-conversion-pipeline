@@ -1,0 +1,25 @@
+brand: Helio Homes
+source: clickwell
+vertical: solar
+timezone: America/Los_Angeles
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+# Two paid events per customer: the lead, and later the installation.
+rules:
+  - name: reversed
+    when: { status: reversed }
+    then: reversed
+    reason: reversed by the advertiser
+
+  - name: lead
+    when: { event: lead }
+    then: lead
+    revenue: { fixed: 120, currency: USD }
+
+  - name: installation
+    when: { event: installation_completed }
+    then: sale
+    revenue: { fixed: 400, currency: USD }

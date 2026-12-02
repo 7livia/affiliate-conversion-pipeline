@@ -1,0 +1,12 @@
+{"from": "2026-11-20", "to": "2026-11-21", "pages": [
+ {"data": [
+  {"id": "cw_1", "created_at": "2026-11-20T10:00:00-05:00", "advertiser": {"id": 4101, "name": "Helio Homes"}, "event_type": "lead", "click_id": "7faaaaaaaaaaaaaa", "status": "approved", "payout": {"amount": "120.00", "currency": "USD"}, "metadata": {}},
+  {"id": "cw_2", "created_at": "2026-11-25T12:00:00-05:00", "advertiser": {"id": 4101, "name": "Helio Homes"}, "event_type": "installation_completed", "click_id": "7faaaaaaaaaaaaaa", "status": "approved", "payout": {"amount": "400.00", "currency": "USD"}, "metadata": {"system_kw": "8"}},
+  {"id": "cw_3", "created_at": "2026-11-21T02:30:00-05:00", "advertiser": {"id": 4101, "name": "Helio Homes"}, "event_type": "lead", "click_id": "7fbbbbbbbbbbbbbb", "status": "approved", "payout": {"amount": "120.00", "currency": "USD"}, "metadata": {}}
+ ], "page": 1, "per_page": 3, "total": 6, "next_page": 2},
+ {"data": [
+  {"id": "cw_4", "created_at": "2026-11-20T18:30:00-05:00", "advertiser": {"id": 4102, "name": "Lingola"}, "event_type": "subscription_started", "click_id": "7fcccccccccccccc", "status": "approved", "payout": {"amount": "60.00", "currency": "EUR"}, "metadata": {"plan": "annual"}},
+  {"id": "cw_5", "created_at": "2026-11-20T09:00:00-05:00", "advertiser": {"id": 4102, "name": "Lingola"}, "event_type": "subscription_started", "click_id": "7fdddddddddddddd", "status": "reversed", "payout": {"amount": "20.00", "currency": "EUR"}, "metadata": {"plan": "monthly"}},
+  {"id": "cw_6", "created_at": "2026-11-20T08:00:00-05:00", "advertiser": {"id": 4102, "name": "Lingola"}, "event_type": "trial_started", "click_id": "7feeeeeeeeeeeeee", "status": "approved", "payout": {"amount": "0.00", "currency": "EUR"}, "metadata": {}}
+ ], "page": 2, "per_page": 3, "total": 6, "next_page": null}
+]}

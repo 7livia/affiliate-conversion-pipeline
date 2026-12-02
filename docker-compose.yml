@@ -34,10 +34,14 @@ services:
       PARTNERHIVE_URL: http://partnerhive:8000
       PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
       PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
+      CLICKWELL_URL: http://clickwell:8000
+      CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
     depends_on:
       db:
         condition: service_healthy
       partnerhive:
+        condition: service_healthy
+      clickwell:
         condition: service_healthy
     restart: unless-stopped
 
@@ -57,6 +61,23 @@ services:
     healthcheck:
       # The slim Python image has no curl, so Python itself checks the page.
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/login')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Mock network C: API only, no website. Try it in your browser at
+  # http://localhost:8003/docs (FastAPI's built-in API explorer).
+  clickwell:
+    build:
+      context: .
+      dockerfile: mocks/clickwell/Dockerfile
+    environment:
+      CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
+    ports:
+      - "8003:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 5s
       timeout: 3s
       retries: 10

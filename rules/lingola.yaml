@@ -1,0 +1,29 @@
+brand: Lingola
+source: clickwell
+vertical: language
+timezone: Europe/Berlin
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+rules:
+  - name: refunded
+    when: { status: reversed }
+    then: reversed
+    reason: refunded within 14 days
+
+  - name: trial
+    when: { event: trial_started }
+    then: ignored
+    reason: free trial, not payable
+
+  - name: monthly_plan
+    when: { event: subscription_started, fields: { plan: monthly } }
+    then: sale
+    revenue: { fixed: 20, currency: EUR }
+
+  - name: annual_plan
+    when: { event: subscription_started, fields: { plan: annual } }
+    then: sale
+    revenue: { fixed: 60, currency: EUR }
