@@ -1,0 +1,10 @@
+Conversion ID,Date (UTC),Advertiser,Event,Click ID,Status,Payout,Currency,Sale Amount,Adv Sub 1,Adv Sub 2
+PH-1,2026-11-20 15:00:00,SunForge Solar,New Lead,7faaaaaaaaaaaaaa,approved,180.00,USD,,yes,ph_normal
+PH-2,2026-11-20 16:00:00,SunForge Solar,New Lead,3abbbbbbbbbbbbbb,approved,180.00,USD,,yes,ph_other
+PH-3,2026-11-20 17:00:00,SunForge Solar,New Lead,,approved,180.00,USD,,yes,ph_noclick
+PH-4,2026-11-20 18:00:00,SunForge Solar,New Lead,7fcccccccccccccc,approved,180.00,USD,,no,ph_renter
+PH-5,2026-11-20 19:00:00,SunForge Solar,New Lead,7fdddddddddddddd,approved,180.00,USD,,yes,ph_dupe
+PH-6,2026-11-20 21:00:00,SunForge Solar,New Lead,7feeeeeeeeeeeeee,approved,180.00,USD,,yes,ph_dupe
+PH-7,2026-11-21 02:30:00,SunForge Solar,New Lead,7fffffffffffffff,approved,180.00,USD,,yes,ph_tzedge
+PH-8,2026-11-20 12:00:00,SunForge Solar,New Lead,7f11111111111111,rejected,180.00,USD,,yes,ph_rejected
+PH-9,2026-11-20 12:00:00,Parlo,Trial Start,7f22222222222222,approved,0.00,USD,,,

@@ -1,0 +1,7 @@
+# Keep the build context small: Docker uploads this folder before building.
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+tests/
+.env

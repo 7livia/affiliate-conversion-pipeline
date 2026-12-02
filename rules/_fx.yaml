@@ -1,0 +1,5 @@
+# Fixed demo exchange rates (1 unit = this many USD).
+# A real deployment would fetch daily rates instead.
+to_usd:
+  GBP: 1.27
+  EUR: 1.08

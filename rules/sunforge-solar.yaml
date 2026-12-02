@@ -1,0 +1,27 @@
+brand: SunForge Solar
+source: partnerhive
+vertical: solar
+# Arizona: fixed UTC-7 all year, no daylight saving.
+timezone: America/Phoenix
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+# Checked top to bottom; the first matching rule wins.
+rules:
+  - name: rejected
+    when: { status: rejected }
+    then: reversed
+    reason: rejected by the advertiser
+
+  - name: not_homeowner
+    when: { event: New Lead, fields: { sub1: "no" } }
+    then: ignored
+    reason: not a homeowner, so not payable
+
+  - name: lead
+    when: { event: New Lead }
+    then: lead
+    revenue: { fixed: 180, currency: USD }
+    dedupe: { field: sub2 }   # hashed phone: one paid lead per person

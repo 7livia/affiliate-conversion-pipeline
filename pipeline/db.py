@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     Date,
     DateTime,
     ForeignKey,
@@ -96,9 +97,13 @@ class Conversion(Base):
     revenue_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     original_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     original_currency: Mapped[str | None] = mapped_column(String(3))
+    # Value used to spot duplicates (e.g. a hashed phone number)
+    dedupe_key: Mapped[str | None] = mapped_column(String(200), index=True)
     raw_report_id: Mapped[int] = mapped_column(ForeignKey("raw_reports.id"))
     # Earlier versions of this conversion (e.g. before a reversal)
-    history: Mapped[list] = mapped_column(JSONB, default=list)
+    history: Mapped[list] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), default=list
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
