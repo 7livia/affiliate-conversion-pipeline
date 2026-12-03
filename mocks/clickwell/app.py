@@ -16,14 +16,15 @@ from fastapi.responses import JSONResponse
 
 from mocks import chaos
 
-from mocks.datagen.clickwell import ACCOUNT_TZ, generate
+from mocks.world_clock import lifespan
+from mocks.datagen.clickwell import ACCOUNT_TZ, generate, tick
 
 API_KEY = os.environ.get("CLICKWELL_API_KEY", "cw_demo_key")
 MAX_RANGE_DAYS = 31
 MAX_PER_PAGE = 50
 
-app = FastAPI(title="Clickwell API (mock)")
 CONVERSIONS = generate()
+app = FastAPI(title="Clickwell API (mock)", lifespan=lifespan(CONVERSIONS, tick))
 
 # Rate limit: at most one request every RATE_SECONDS per API key.
 RATE_SECONDS = 2.0

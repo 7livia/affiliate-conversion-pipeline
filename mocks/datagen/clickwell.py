@@ -133,3 +133,41 @@ def generate(today=None, days_back=45, seed=11):
     _planted_cases(b, now)
     b.rows.sort(key=lambda r: r["_when"])
     return b.rows
+
+
+def tick(rows, rng, now):
+    """Move the world forward (see partnerhive.tick). Returns new rows."""
+    b = _Builder(rng)
+    b._next_id = max(int(r["id"].split("_")[1]) for r in rows) + 1
+    when = lambda: now - timedelta(seconds=rng.randint(0, 90))
+
+    for _ in range(rng.randint(0, 2)):
+        b.add(when(), "Helio Homes", "lead", b.click_id(rng.random() > 0.2),
+              "pending", "120.00", "USD")
+    for _ in range(rng.randint(0, 2)):
+        b.add(when(), "Lingola", "trial_started", b.click_id(rng.random() > 0.15),
+              "approved", "0.00", "EUR")
+    leads = [r for r in rows if r["event_type"] == "lead" and r["status"] == "approved"
+             and now - r["_when"] > timedelta(days=5)]
+    if leads and rng.random() < 0.15:
+        b.add(when(), "Helio Homes", "installation_completed", rng.choice(leads)["click_id"],
+              "approved", "400.00", "USD", {"system_kw": str(rng.choice([4, 6, 8, 10]))})
+    trials = [r for r in rows if r["event_type"] == "trial_started"
+              and timedelta(days=7) < now - r["_when"] < timedelta(days=9)]
+    if trials and rng.random() < 0.4:
+        plan = rng.choice(["monthly", "monthly", "annual"])
+        b.add(when(), "Lingola", "subscription_started", rng.choice(trials)["click_id"],
+              "pending", "20.00" if plan == "monthly" else "60.00", "EUR", {"plan": plan})
+
+    for r in rows:
+        if r["status"] == "pending" and now - r["_when"] > timedelta(days=1):
+            r["status"] = "approved"
+    refundable = [r for r in rows if r["event_type"] == "subscription_started"
+                  and r["status"] == "approved" and now - r["_when"] < timedelta(days=14)]
+    if refundable and rng.random() < 0.15:
+        rng.choice(refundable)["status"] = "reversed"
+
+    # Swap the whole list in one step, so a request reading it at the
+    # same moment never sees a half-sorted list.
+    rows[:] = sorted([*rows, *b.rows], key=lambda r: r["_when"])
+    return b.rows

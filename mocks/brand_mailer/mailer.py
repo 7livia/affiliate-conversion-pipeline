@@ -6,7 +6,9 @@ away), then sends yesterday's report every morning after 06:00 Chicago time.
 
 import logging
 import os
+import signal
 import smtplib
+import sys
 import time
 from datetime import datetime, timedelta
 
@@ -36,6 +38,11 @@ def send(messages):
 
 
 def main():
+    # Docker stops a container by sending SIGTERM. A Python program that is
+    # the container's main process ignores it unless told otherwise, so
+    # Docker would wait 10 seconds and then force it. Exit promptly instead.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
     today = datetime.now(TZ).date()
     send(backfill_messages(today))
     last_sent = today - timedelta(days=1)

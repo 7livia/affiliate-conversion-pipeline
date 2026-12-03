@@ -100,10 +100,10 @@ def load_rules(rules_dir: str | Path) -> dict[tuple[str, str], BrandRules]:
     for path in sorted(Path(rules_dir).glob("*.yaml")):
         if path.name.startswith("_"):
             continue  # shared files such as _fx.yaml
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
         try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
             brand_rules = BrandRules.model_validate(data)
-        except ValueError as exc:
+        except (ValueError, yaml.YAMLError) as exc:
             raise ValueError(f"Invalid rules file {path.name}:\n{exc}") from exc
         loaded[(brand_rules.source, brand_rules.brand)] = brand_rules
     return loaded

@@ -131,3 +131,39 @@ def generate(today=None, days_back=45, seed=23):
     _planted_cases(b, now)
     b.rows.sort(key=lambda r: r["when"], reverse=True)
     return b.rows
+
+
+def tick(rows, rng, now):
+    """Move the world forward (see partnerhive.tick). Returns new rows."""
+    b = _Builder(rng)
+    b._next_id = max(int(r["ref"].split("-")[1]) for r in rows) + 1
+    when = lambda: now - timedelta(seconds=rng.randint(0, 90))
+
+    for _ in range(rng.randint(0, 2)):
+        b.add(when(), "Brightroof", "Lead", b.click_id(rng.random() > 0.2),
+              "Pending", "150.00", "USD")
+    for _ in range(rng.randint(0, 2)):
+        returning = [r for r in rows if r["merchant"] == "Forkful" and r["customer"]]
+        if returning and rng.random() < 0.3:
+            old = rng.choice(returning)
+            b.add(when(), "Forkful", "Sale", old["sub_id"], "Confirmed", "0.00", "GBP",
+                  f"{rng.uniform(30, 80):.2f}", old["customer"])
+        else:
+            b.add(when(), "Forkful", "Sale", b.click_id(rng.random() > 0.15), "Pending",
+                  "35.00", "GBP", f"{rng.uniform(30, 80):.2f}", b.customer())
+    if rng.random() < 0.7:
+        b.add(when(), "Greenbasket", "Sale", b.click_id(rng.random() > 0.15), "Pending",
+              "30.00", "GBP", f"{rng.uniform(18, 70):.2f}", b.customer())
+
+    for r in rows:
+        if r["status"] == "Pending" and now - r["when"] > timedelta(days=2):
+            r["status"] = "Confirmed"
+    leads = [r for r in rows if r["merchant"] == "Brightroof" and r["status"] == "Confirmed"
+             and now - r["when"] < timedelta(days=6)]
+    if leads and rng.random() < 0.2:
+        rng.choice(leads)["status"] = "Disqualified"
+
+    # Swap the whole list in one step, so a request reading it at the
+    # same moment never sees a half-sorted list.
+    rows[:] = sorted([*rows, *b.rows], key=lambda r: r["when"], reverse=True)
+    return b.rows

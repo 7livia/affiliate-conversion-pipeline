@@ -176,3 +176,43 @@ def generate(today=None, days_back=45, seed=7):
 
     b.rows.sort(key=lambda r: r["_when"])
     return b.rows
+
+
+def tick(rows, rng, now):
+    """Move the world forward: new conversions arrive, pending ones settle,
+    and now and then an approved one is rejected after the fact.
+    Changes `rows` in place and returns the new rows."""
+    b = _Builder(rng)
+    b._next_id = max(int(r["Conversion ID"].split("-")[1]) for r in rows) + 1
+    when = lambda: now - timedelta(seconds=rng.randint(0, 90))
+
+    for _ in range(rng.randint(0, 2)):
+        b.add(when(), "SunForge Solar", "New Lead", b.click_id(rng.random() > 0.2),
+              "pending", "180.00", "USD", sub1="yes" if rng.random() < 0.8 else "no",
+              sub2="ph_" + "".join(rng.choices("0123456789abcdef", k=8)))
+    for _ in range(rng.randint(0, 2)):
+        b.add(when(), "Hearth & Ladle", "First Order", b.click_id(rng.random() > 0.15),
+              "pending", "40.00", "GBP", sale_amount=f"{rng.uniform(28, 75):.2f}")
+    if rng.random() < 0.6:
+        b.add(when(), "Parlo", "Trial Start", b.click_id(rng.random() > 0.15),
+              "approved", "0.00", "USD")
+    trials = [r for r in rows if r["Event"] == "Trial Start"
+              and timedelta(days=1) < now - r["_when"] < timedelta(days=7)]
+    if trials and rng.random() < 0.3:
+        plan = rng.choice(["monthly", "annual"])
+        b.add(when(), "Parlo", "Subscription Payment", rng.choice(trials)["Click ID"],
+              "pending", "", "USD", sale_amount="12.99" if plan == "monthly" else "79.99",
+              sub1=plan)
+
+    for r in rows:
+        if r["Status"] == "pending" and now - r["_when"] > timedelta(days=2):
+            r["Status"] = "rejected" if rng.random() < 0.05 else "approved"
+    recent = [r for r in rows if r["Status"] == "approved" and r["Payout"] != "0.00"
+              and now - r["_when"] < timedelta(days=5)]
+    if recent and rng.random() < 0.2:
+        rng.choice(recent)["Status"] = "rejected"
+
+    # Swap the whole list in one step, so a request reading it at the
+    # same moment never sees a half-sorted list.
+    rows[:] = sorted([*rows, *b.rows], key=lambda r: r["_when"])
+    return b.rows

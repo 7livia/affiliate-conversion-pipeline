@@ -20,7 +20,8 @@ from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
 from mocks import chaos
-from mocks.datagen.referra import generate
+from mocks.world_clock import lifespan
+from mocks.datagen.referra import generate, tick
 
 EMAIL = os.environ.get("REFERRA_EMAIL", "demo@example.com")
 PASSWORD = os.environ.get("REFERRA_PASSWORD", "demo")
@@ -34,10 +35,10 @@ SYMBOLS = {"GBP": "£", "USD": "$", "EUR": "€"}
 LAYOUT = os.environ.get("REFERRA_LAYOUT", "v1")
 
 STATIC = Path(__file__).parent / "static"
-app = FastAPI(title="Referra (mock)")
+CONVERSIONS = generate()
+app = FastAPI(title="Referra (mock)", lifespan=lifespan(CONVERSIONS, tick))
 app.add_middleware(SessionMiddleware,
                    secret_key=os.environ.get("SESSION_SECRET", "referra-dev-secret"))
-CONVERSIONS = generate()
 
 # Account settings live in the mock server's memory (one demo account).
 ACCOUNT = {"timezone": os.environ.get("REFERRA_TIMEZONE", DEFAULT_TZ)}

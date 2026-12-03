@@ -18,13 +18,15 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from mocks import chaos
-from mocks.datagen.partnerhive import COLUMNS, generate
+from mocks.world_clock import lifespan
+from mocks.datagen.partnerhive import COLUMNS, generate, tick
 
 USERNAME = os.environ.get("PARTNERHIVE_USERNAME", "demo")
 PASSWORD = os.environ.get("PARTNERHIVE_PASSWORD", "demo")
 MAX_RANGE_DAYS = 31
 
-app = FastAPI(title="Partnerhive (mock)")
+CONVERSIONS = generate()
+app = FastAPI(title="Partnerhive (mock)", lifespan=lifespan(CONVERSIONS, tick))
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ.get("SESSION_SECRET", "partnerhive-dev-secret"),
@@ -33,7 +35,6 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 # Generated once at startup. Stage 5 adds a "world clock" that keeps
 # adding new conversions while the system runs.
-CONVERSIONS = generate()
 ADVERTISERS = sorted({row["Advertiser"] for row in CONVERSIONS})
 
 

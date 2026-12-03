@@ -29,7 +29,11 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       RULES_DIR: /app/rules
-      COLLECT_INTERVAL_MINUTES: ${COLLECT_INTERVAL_MINUTES:-30}
+      # Minutes between runs, per source
+      INTERVAL_PARTNERHIVE: ${INTERVAL_PARTNERHIVE:-15}
+      INTERVAL_REFERRA: ${INTERVAL_REFERRA:-20}
+      INTERVAL_CLICKWELL: ${INTERVAL_CLICKWELL:-10}
+      INTERVAL_EMAIL: ${INTERVAL_EMAIL:-30}
       # Containers reach each other by service name.
       PARTNERHIVE_URL: http://partnerhive:8000
       PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
@@ -43,6 +47,10 @@ services:
       IMAP_PASSWORD: ${IMAP_PASSWORD:-demo}
       CLICKWELL_URL: http://clickwell:8000
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
+    volumes:
+      # Your rules folder, shared live with the worker (read-only), so an
+      # edited rule applies on the next run without rebuilding anything.
+      - ./rules:/app/rules:ro
     depends_on:
       db:
         condition: service_healthy
@@ -68,6 +76,7 @@ services:
       PARTNERHIVE_USERNAME: ${PARTNERHIVE_USERNAME:-demo}
       PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
       # off | normal | high: how often this mock misbehaves
+      WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
       CHAOS: ${CHAOS:-normal}
     ports:
       - "8001:8000"
@@ -88,6 +97,7 @@ services:
     environment:
       REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
       REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
+      WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
       CHAOS: ${CHAOS:-normal}
       # v2 simulates Referra redesigning its table (renamed columns)
       REFERRA_LAYOUT: ${REFERRA_LAYOUT:-v1}
@@ -108,6 +118,7 @@ services:
       dockerfile: mocks/clickwell/Dockerfile
     environment:
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
+      WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
       CHAOS: ${CHAOS:-normal}
     ports:
       - "8003:8000"
