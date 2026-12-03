@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 log = logging.getLogger("uvicorn.error")
 
 TICK_SECONDS = float(os.environ.get("WORLD_TICK_SECONDS", "120"))
+# 1 = realistic daily volumes. Raise it (e.g. 20) for a lively demo.
+SPEED = float(os.environ.get("WORLD_SPEED", "1"))
 
 
 def lifespan(rows, tick):
@@ -25,8 +27,10 @@ def lifespan(rows, tick):
                 rng = random.Random()
                 while True:
                     await asyncio.sleep(TICK_SECONDS)
-                    new = tick(rows, rng, datetime.now(timezone.utc))
-                    log.info("World clock: %d new conversion(s)", len(new))
+                    new = tick(rows, rng, datetime.now(timezone.utc),
+                               seconds=TICK_SECONDS, speed=SPEED)
+                    if new:
+                        log.info("World clock: %d new conversion(s)", len(new))
             task = asyncio.create_task(loop())
         yield
         if task:

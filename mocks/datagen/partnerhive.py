@@ -8,6 +8,8 @@ Data is relative to "today", so the demo always looks current.
 import random
 from datetime import date, datetime, time, timedelta, timezone
 
+from mocks.datagen import pace
+
 # Click IDs starting with this prefix are ours. Everything else belongs
 # to other affiliates and must be ignored by the pipeline.
 OUR_CLICK_PREFIX = "7f"
@@ -178,27 +180,30 @@ def generate(today=None, days_back=45, seed=7):
     return b.rows
 
 
-def tick(rows, rng, now):
-    """Move the world forward: new conversions arrive, pending ones settle,
-    and now and then an approved one is rejected after the fact.
-    Changes `rows` in place and returns the new rows."""
+
+def tick(rows, rng, now, seconds=120, speed=1.0):
+    """Move the world forward by `seconds`: new conversions arrive at about
+    the same daily rate as the generated history, pending ones settle, and
+    once in a while an approved one is rejected after the fact.
+    Changes `rows` in place and returns the new rows. `speed` multiplies
+    every rate (e.g. 20 for a lively demo)."""
     b = _Builder(rng)
     b._next_id = max(int(r["Conversion ID"].split("-")[1]) for r in rows) + 1
-    when = lambda: now - timedelta(seconds=rng.randint(0, 90))
+    when = lambda: now - timedelta(seconds=rng.randint(0, int(min(seconds, 3600))))
 
-    for _ in range(rng.randint(0, 2)):
+    for _ in range(pace.count(rng, 6, seconds, speed)):
         b.add(when(), "SunForge Solar", "New Lead", b.click_id(rng.random() > 0.2),
               "pending", "180.00", "USD", sub1="yes" if rng.random() < 0.8 else "no",
               sub2="ph_" + "".join(rng.choices("0123456789abcdef", k=8)))
-    for _ in range(rng.randint(0, 2)):
+    for _ in range(pace.count(rng, 7.5, seconds, speed)):
         b.add(when(), "Hearth & Ladle", "First Order", b.click_id(rng.random() > 0.15),
               "pending", "40.00", "GBP", sale_amount=f"{rng.uniform(28, 75):.2f}")
-    if rng.random() < 0.6:
+    for _ in range(pace.count(rng, 4.5, seconds, speed)):
         b.add(when(), "Parlo", "Trial Start", b.click_id(rng.random() > 0.15),
               "approved", "0.00", "USD")
     trials = [r for r in rows if r["Event"] == "Trial Start"
               and timedelta(days=1) < now - r["_when"] < timedelta(days=7)]
-    if trials and rng.random() < 0.3:
+    for _ in range(pace.count(rng, 1.8, seconds, speed) if trials else 0):
         plan = rng.choice(["monthly", "annual"])
         b.add(when(), "Parlo", "Subscription Payment", rng.choice(trials)["Click ID"],
               "pending", "", "USD", sale_amount="12.99" if plan == "monthly" else "79.99",
@@ -209,7 +214,7 @@ def tick(rows, rng, now):
             r["Status"] = "rejected" if rng.random() < 0.05 else "approved"
     recent = [r for r in rows if r["Status"] == "approved" and r["Payout"] != "0.00"
               and now - r["_when"] < timedelta(days=5)]
-    if recent and rng.random() < 0.2:
+    if recent and pace.happens(rng, 0.5, seconds, speed):
         rng.choice(recent)["Status"] = "rejected"
 
     # Swap the whole list in one step, so a request reading it at the

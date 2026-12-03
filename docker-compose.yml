@@ -64,6 +64,23 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  # Read-only dashboard. Open http://localhost:8501
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      RULES_DIR: /app/rules
+    volumes:
+      - ./rules:/app/rules:ro
+    ports:
+      - "8501:8501"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
   # ---------- Mock outside world ----------
 
   # Mock network A: a simple, server-rendered affiliate portal.
@@ -77,6 +94,7 @@ services:
       PARTNERHIVE_PASSWORD: ${PARTNERHIVE_PASSWORD:-demo}
       # off | normal | high: how often this mock misbehaves
       WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
+      WORLD_SPEED: ${WORLD_SPEED:-1}
       CHAOS: ${CHAOS:-normal}
     ports:
       - "8001:8000"
@@ -98,6 +116,7 @@ services:
       REFERRA_EMAIL: ${REFERRA_EMAIL:-demo@example.com}
       REFERRA_PASSWORD: ${REFERRA_PASSWORD:-demo}
       WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
+      WORLD_SPEED: ${WORLD_SPEED:-1}
       CHAOS: ${CHAOS:-normal}
       # v2 simulates Referra redesigning its table (renamed columns)
       REFERRA_LAYOUT: ${REFERRA_LAYOUT:-v1}
@@ -119,6 +138,7 @@ services:
     environment:
       CLICKWELL_API_KEY: ${CLICKWELL_API_KEY:-cw_demo_key}
       WORLD_TICK_SECONDS: ${WORLD_TICK_SECONDS:-120}
+      WORLD_SPEED: ${WORLD_SPEED:-1}
       CHAOS: ${CHAOS:-normal}
     ports:
       - "8003:8000"

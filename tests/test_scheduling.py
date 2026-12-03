@@ -46,8 +46,9 @@ def test_world_clock_adds_rows_and_settles_old_pending_ones(module, id_key, stat
     before = len(rows)
     rng = random.Random(3)
     now = datetime.now(timezone.utc)
-    added = sum(len(module.tick(rows, rng, now + timedelta(minutes=2 * i)))
-                for i in range(20))
+    # Two simulated days in hourly ticks.
+    added = sum(len(module.tick(rows, rng, now + timedelta(hours=i), seconds=3600))
+                for i in range(48))
     assert added > 0 and len(rows) == before + added
     ids = [r[id_key] for r in rows]
     assert len(ids) == len(set(ids)), "conversion IDs must stay unique"
@@ -55,6 +56,18 @@ def test_world_clock_adds_rows_and_settles_old_pending_ones(module, id_key, stat
     stale = [r for r in rows if r[status_key] == pending
              and now - r[when] > timedelta(days=3)]
     assert stale == []
+
+
+@pytest.mark.parametrize("module", [ph_data, cw_data, rf_data])
+def test_world_clock_runs_at_the_same_pace_as_the_history(module):
+    """Regression: the first world clock added in an hour what the history
+    has in a week, so today dwarfed every earlier day on the dashboard."""
+    rows = module.generate()
+    rng = random.Random(9)
+    now = datetime.now(timezone.utc)
+    per_day = sum(len(module.tick(rows, rng, now + timedelta(minutes=2 * i)))
+                  for i in range(720 * 2)) / 2
+    assert 8 <= per_day <= 30
 
 
 # ---------- reprocessing ----------

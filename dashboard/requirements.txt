@@ -1,0 +1,7 @@
+streamlit==1.50.0
+pandas==2.3.3
+SQLAlchemy==2.0.44
+psycopg[binary]==3.2.13
+pydantic==2.12.5
+PyYAML==6.0.3
+tzdata==2025.3
