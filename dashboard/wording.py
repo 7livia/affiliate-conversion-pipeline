@@ -45,14 +45,16 @@ def money(amount, currency: str = "USD") -> str:
     return f"{SYMBOLS.get(currency, currency + ' ')}{float(amount):,.2f}"
 
 
-def money_short(amount, currency: str = "USD") -> str:
-    """'$80.0k' for big numbers in tight spaces; exact below $1,000."""
+def money_short(amount, currency: str = "USD", whole: bool = False) -> str:
+    """'$80.0k' for big numbers in tight spaces; exact below $1,000.
+    `whole` drops the decimal from $10k up ('$92k'), for ranges."""
     if amount is None:
         return "—"
     value = float(amount)
     if abs(value) < 1000:
         return money(value, currency)
-    return f"{SYMBOLS.get(currency, currency + ' ')}{value / 1000:,.1f}k"
+    places = 0 if whole and abs(value) >= 10_000 else 1
+    return f"{SYMBOLS.get(currency, currency + ' ')}{value / 1000:,.{places}f}k"
 
 
 def day(d: date, with_year: bool = False) -> str:

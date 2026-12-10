@@ -38,7 +38,8 @@ if "expected" in total:
     cols[1].metric("Likely month-end", w.money_short(total["expected"]),
                    help=f"{w.money(total['expected'])}")
     cols[2].metric("Likely range",
-                   f"{w.money_short(total['low'])} – {w.money_short(total['high'])}",
+                   f"{w.money_short(total['low'], whole=True)}–"
+                   f"{w.money_short(total['high'], whole=True)}",
                    help="Eight times out of ten, the month should end inside this range: "
                         f"{w.money(total['low'])} to {w.money(total['high'])}.")
 else:

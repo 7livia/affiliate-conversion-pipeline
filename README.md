@@ -430,6 +430,7 @@ with GitHub Actions.
 ## What I'd do next
 
 - Database migrations with Alembic instead of the small add-missing-columns step.
-- Daily exchange rates instead of the fixed demo rates in `rules/_fx.yaml`.
-- Sending the alerts somewhere (email or Slack) rather than only logging them.
-- Authentication on the dashboard before running it anywhere but locally.
+- Daily exchange rates from a rates API instead of the fixed demo rates in rules/_fx.yaml.
+- Alerts in Slack or Teams as they happen, alongside the morning digest.
+- Sign-in on the dashboard, with each account manager seeing their own brands by default.
+- Rule changes through pull requests, with the rule preview run automatically and posted on the PR.

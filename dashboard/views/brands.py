@@ -67,9 +67,12 @@ if r.source in ui.SOURCES and r.source != "email":
                 st.success("Every conversion matches.", icon=":material/check_circle:")
             if len(missing):
                 chase = missing["revenue_usd"].fillna(0).sum()
-                st.warning(f"**{len(missing)} we counted aren't on the statement**, worth "
-                           f"{w.money(chase)}. Ask {w.network(r.source)} to add them "
-                           "before payment.", icon=":material/priority_high:")
+                one = len(missing) == 1
+                st.warning(f"**{len(missing)} conversion{'' if one else 's'} we counted "
+                           f"{'is' if one else 'are'}n't on the statement**, worth "
+                           f"{w.money(chase)}. Ask {w.network(r.source)} to add "
+                           f"{'it' if one else 'them'} before payment.",
+                           icon=":material/priority_high:")
                 st.dataframe(missing[["conversion_key", "revenue_usd"]].rename(columns={
                     "conversion_key": "Conversion", "revenue_usd": "Our revenue"}),
                     hide_index=True, width="content", column_config={"Our revenue":
