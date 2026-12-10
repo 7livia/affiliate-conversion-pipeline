@@ -8,7 +8,7 @@ import random
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from mocks.datagen import pace
+from mocks.datagen import clickspace, pace
 
 OUR_CLICK_PREFIX = "7f"
 OTHER_PREFIXES = ["3a", "5c", "9e", "b2", "d4"]
@@ -26,8 +26,12 @@ class _Builder:
         self.rows = []
         self._next_id = 500001
 
-    def click_id(self, ours=True):
-        prefix = OUR_CLICK_PREFIX if ours else self.rng.choice(OTHER_PREFIXES)
+    def click_id(self, ours=True, cut_short=False):
+        """Ours: a real click from the tracker (see clickspace). Not ours:
+        another affiliate's click, which the tracker has never seen."""
+        if ours:
+            return clickspace.Ours(cut_short)
+        prefix = self.rng.choice(OTHER_PREFIXES)
         return prefix + "".join(self.rng.choices("0123456789abcdef", k=14))
 
     def random_time(self, day):
@@ -36,6 +40,7 @@ class _Builder:
 
     def add(self, when, advertiser, event, click_id, status, amount, currency,
             metadata=None):
+        click_id = clickspace.resolve(click_id, advertiser, when, self.rng)
         self.rows.append({
             "id": f"cw_{self._next_id}",
             "created_at": when.astimezone(ACCOUNT_TZ).isoformat(),
@@ -107,6 +112,10 @@ def _planted_cases(b, now):
     b.add(midnight + timedelta(days=3, hours=17), "Helio Homes",
           "installation_completed", click, "approved", "400.00", "USD",
           {"system_kw": "8"})
+
+    # Helio: a lead whose click ID the network cut short.
+    b.add(midnight + timedelta(hours=18), "Helio Homes", "lead",
+          b.click_id(cut_short=True), "approved", "120.00", "USD")
 
     # Helio: 07:30 UTC is still the previous day in Los Angeles.
     b.add(midnight + timedelta(hours=7, minutes=30), "Helio Homes", "lead",

@@ -4,6 +4,7 @@ Validation happens up front, so a typo in a rules file fails with a clear
 message at startup instead of silently miscounting conversions later.
 """
 
+import hashlib
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
@@ -74,6 +75,8 @@ class BrandRules(Strict):
     timezone: str
     click_ids: ClickIds
     rules: list[Rule]
+    # Send postbacks to the tracker for this brand's paid conversions.
+    postbacks: bool = True
 
     @field_validator("timezone")
     @classmethod
@@ -112,3 +115,12 @@ def load_rules(rules_dir: str | Path) -> dict[tuple[str, str], BrandRules]:
 def load_fx(rules_dir: str | Path) -> FxRates:
     path = Path(rules_dir) / "_fx.yaml"
     return FxRates.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def rules_fingerprint(rules_dir: str | Path) -> str:
+    """Changes whenever any rules file is added, removed or edited."""
+    h = hashlib.sha256()
+    for path in sorted(Path(rules_dir).glob("*.yaml")):
+        h.update(path.name.encode())
+        h.update(path.read_bytes())
+    return h.hexdigest()

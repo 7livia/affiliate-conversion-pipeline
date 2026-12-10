@@ -4,5 +4,7 @@ pydantic==2.12.5
 PyYAML==6.0.3
 playwright==1.55.0
 tzdata==2025.3
+openpyxl==3.1.5
 httpx==0.28.1
 APScheduler==3.11.0
+pandas==2.3.3

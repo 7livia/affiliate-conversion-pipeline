@@ -17,5 +17,7 @@ RUN playwright install --with-deps chromium
 
 COPY pipeline/ ./pipeline/
 COPY rules/ ./rules/
+# The digest email uses the dashboard's plain-language wording.
+COPY dashboard/__init__.py dashboard/wording.py ./dashboard/
 
 CMD ["python", "-m", "pipeline.main"]

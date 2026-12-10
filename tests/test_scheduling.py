@@ -146,3 +146,13 @@ def test_each_source_can_have_its_own_interval(monkeypatch):
     monkeypatch.setenv("INTERVAL_CLICKWELL", "5")
     assert scheduler.interval_for("clickwell") == 5
     assert scheduler.interval_for("partnerhive") == 15
+
+
+def test_the_reports_inbox_is_read_once_a_day(monkeypatch):
+    from pipeline import settings
+    assert settings.daily_time("email") == ("07:00", "America/Chicago")
+    assert settings.daily_time("clickwell") is None
+    assert settings.schedule_text("email") == "Read once a day at 07:00 Chicago time"
+    assert settings.stale_after("email").total_seconds() == 26 * 3600
+    monkeypatch.setenv("EMAIL_CHECK_TIME", "08:30")
+    assert settings.schedule_text("email") == "Read once a day at 08:30 Chicago time"

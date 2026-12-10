@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, select
 
 from mocks.datagen import kestrel
 from pipeline.adapters.kestrel_email import (
-    TZ, AdapterError, parse, report_date_from_subject)
+    TZ, AdapterError, parse, read_inbox, report_date_from_subject, report_subject)
 from pipeline.db import Conversion, Run, get_session_factory, init_db
 from pipeline.engine import apply_rules, load_rules
 from pipeline.engine.rules import load_fx
@@ -49,13 +49,50 @@ def test_subject_without_year_across_new_year():
     assert report_date_from_subject("Daily Report 31/12", sent) == date(2026, 12, 31)
 
 
-def test_csv_and_html_reports_give_identical_rows():
+@pytest.mark.parametrize("fmt", ["csv", "text", "html"])
+def test_every_format_gives_the_same_rows_as_excel(fmt):
     rows = kestrel.appointments_for(DAY)
-    from_csv = parse(bundle(kestrel.build_report(DAY, rows)))
-    from_html = parse(bundle(kestrel.build_report(DAY, rows, as_html=True)))
-    strip = lambda rs: [(r.conversion_id, r.event_time, r.click_id, r.status) for r in rs]
-    assert strip(from_csv) == strip(from_html)
-    assert len(from_csv) == len(rows)
+    from_xlsx = parse(bundle(kestrel.build_report(DAY, rows, fmt="xlsx")))
+    other = parse(bundle(kestrel.build_report(DAY, rows, fmt=fmt)))
+    strip = lambda rs: [(r.conversion_id, r.event_time, r.click_id, r.status,  # noqa: E731
+                         r.extra["system_kw"]) for r in rs]
+    assert strip(other) == strip(from_xlsx)
+    assert len(from_xlsx) == len(rows)
+
+
+def test_report_with_no_appointments():
+    assert parse(bundle(kestrel.build_report(DAY, [], fmt="text"))) == []
+    assert parse(bundle(kestrel.build_report(DAY, [], fmt="xlsx"))) == []
+
+
+@pytest.mark.parametrize("subject, expected", [
+    ("Kestrel Energy daily report – 24/11/2026", (DAY, False)),
+    ("CORRECTED: Kestrel Energy daily report – 24/11/2026", (DAY, True)),
+    ("Fwd: Kestrel Energy daily report - 24/11/2026", (DAY, False)),
+    ("Kestrel Energy daily report – no report on 25/12, office closed", None),
+    ("Kestrel Energy: winter installation offers", None),
+    ("Kestrel Energy daily report – 31/02/2026", None),
+])
+def test_report_subject(subject, expected):
+    assert report_subject(subject) == expected
+
+
+def test_inbox_view_says_what_happened_to_every_email():
+    rows = kestrel.appointments_for(DAY)
+    content = json.dumps({"messages": json.loads(bundle(
+        kestrel.build_report(DAY, rows),
+        kestrel.build_report(DAY, kestrel.corrected(rows), is_corrected=True),
+        *kestrel.unrelated_messages(DAY)))["messages"],
+        "skipped": [{"from": "someone@else.example", "subject": "Lunch?", "date": ""}]}).encode()
+    emails, reports = read_inbox(content)
+    outcomes = {e["subject"]: e["outcome"] for e in emails}
+    assert outcomes["Kestrel Energy daily report – 24/11/2026"].startswith("Replaced")
+    assert outcomes["CORRECTED: Kestrel Energy daily report – 24/11/2026"] == (
+        f"Used: Tue 24 Nov, {len(rows) - 1} appointments")
+    assert outcomes["Lunch?"] == "Left alone: other sender"
+    assert outcomes["Kestrel Energy daily report – no report on 25/12, office closed"] \
+        == "Left alone: not a report subject"
+    assert list(reports) == [DAY]
 
 
 def test_unrelated_mail_is_ignored():
@@ -90,7 +127,7 @@ def test_report_without_data_fails_loudly():
     msg = kestrel.build_report(DAY, kestrel.appointments_for(DAY))
     msg.clear_content()
     msg.set_content("Sorry, forgot the attachment!")
-    with pytest.raises(AdapterError, match="No CSV attachment"):
+    with pytest.raises(AdapterError, match="No report data"):
         parse(bundle(msg))
 
 

@@ -14,6 +14,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
+from pipeline.collectors.chunks import chunks, join_csv
 from pipeline.errors import PermanentError, SourceError, TemporaryError
 
 log = logging.getLogger(__name__)
@@ -52,22 +53,24 @@ def collect(base_url: str, username: str, password: str,
             page.wait_for_selector(REPORT_OUTCOMES)
             _check_page(page)
 
-            log.info("Running report %s to %s", start, end)
-            page.fill("#start", start.isoformat())
-            page.fill("#end", end.isoformat())
-            page.click("#run-report")
-            page.wait_for_selector("#row-count, #report-error, #service-error")
-            _check_page(page)
-            if page.locator("#report-error").count():
-                message = page.inner_text("#report-error")
-                raise PermanentError(f"Portal refused the report: {message}")
-            log.info("Portal shows: %s", page.inner_text("#row-count"))
+            parts = []
+            for chunk_start, chunk_end in chunks(start, end):
+                log.info("Running report %s to %s", chunk_start, chunk_end)
+                page.fill("#start", chunk_start.isoformat())
+                page.fill("#end", chunk_end.isoformat())
+                page.click("#run-report")
+                page.wait_for_selector("#row-count, #report-error, #service-error")
+                _check_page(page)
+                if page.locator("#report-error").count():
+                    message = page.inner_text("#report-error")
+                    raise PermanentError(f"Portal refused the report: {message}")
+                log.info("Portal shows: %s", page.inner_text("#row-count"))
 
-            with page.expect_download() as download_info:
-                page.click("#export-csv")
-            path = download_info.value.path()
-            with open(path, "rb") as f:
-                return f.read()
+                with page.expect_download() as download_info:
+                    page.click("#export-csv")
+                with open(download_info.value.path(), "rb") as f:
+                    parts.append(f.read())
+            return join_csv(parts)
         except SourceError:
             raise
         except PlaywrightTimeout as exc:

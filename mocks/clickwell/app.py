@@ -24,7 +24,7 @@ MAX_RANGE_DAYS = 31
 MAX_PER_PAGE = 50
 
 CONVERSIONS = generate()
-app = FastAPI(title="Clickwell API (mock)", lifespan=lifespan(CONVERSIONS, tick))
+app = FastAPI(title="Clickwell API (mock)", lifespan=lifespan(CONVERSIONS, tick, "clickwell"))
 
 # Rate limit: at most one request every RATE_SECONDS per API key.
 RATE_SECONDS = 2.0

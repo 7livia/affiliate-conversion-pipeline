@@ -26,7 +26,7 @@ PASSWORD = os.environ.get("PARTNERHIVE_PASSWORD", "demo")
 MAX_RANGE_DAYS = 31
 
 CONVERSIONS = generate()
-app = FastAPI(title="Partnerhive (mock)", lifespan=lifespan(CONVERSIONS, tick))
+app = FastAPI(title="Partnerhive (mock)", lifespan=lifespan(CONVERSIONS, tick, "partnerhive"))
 app.add_middleware(
     SessionMiddleware,
     secret_key=os.environ.get("SESSION_SECRET", "partnerhive-dev-secret"),

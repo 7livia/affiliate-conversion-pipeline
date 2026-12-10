@@ -15,13 +15,18 @@ TICK_SECONDS = float(os.environ.get("WORLD_TICK_SECONDS", "120"))
 SPEED = float(os.environ.get("WORLD_SPEED", "1"))
 
 
-def lifespan(rows, tick):
-    """A FastAPI lifespan that ticks `rows` forward every TICK_SECONDS.
+def lifespan(rows, tick, network: str | None = None):
+    """A FastAPI lifespan that ticks `rows` forward every TICK_SECONDS, and
+    (with `network`) emails the network's monthly statement.
     Set WORLD_TICK_SECONDS=0 to freeze the world (used by tests)."""
 
     @asynccontextmanager
     async def run(app):
         task = None
+        statements = None
+        if network:
+            from mocks.statements import statement_loop
+            statements = asyncio.create_task(statement_loop(network, rows))
         if TICK_SECONDS > 0:
             async def loop():
                 rng = random.Random()
@@ -33,6 +38,7 @@ def lifespan(rows, tick):
                         log.info("World clock: %d new conversion(s)", len(new))
             task = asyncio.create_task(loop())
         yield
-        if task:
-            task.cancel()
+        for t in (task, statements):
+            if t:
+                t.cancel()
     return run

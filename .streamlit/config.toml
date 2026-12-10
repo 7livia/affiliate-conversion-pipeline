@@ -1,0 +1,11 @@
+# Look and behaviour of the dashboard.
+
+[theme]
+base = "light"
+primaryColor = "#2563eb"          # calm blue; red reads as "something's wrong"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6fa"
+textColor = "#1f2937"
+
+[client]
+toolbarMode = "viewer"            # hide developer options such as "Deploy"

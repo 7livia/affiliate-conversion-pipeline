@@ -7,7 +7,7 @@ reports every order, including repeat orders from the same customer.
 import random
 from datetime import datetime, time, timedelta, timezone
 
-from mocks.datagen import pace
+from mocks.datagen import clickspace, pace
 
 OUR_CLICK_PREFIX = "7f"
 OTHER_PREFIXES = ["3a", "5c", "9e", "b2", "d4"]
@@ -19,8 +19,12 @@ class _Builder:
         self.rows = []
         self._next_id = 30001
 
-    def click_id(self, ours=True):
-        prefix = OUR_CLICK_PREFIX if ours else self.rng.choice(OTHER_PREFIXES)
+    def click_id(self, ours=True, cut_short=False):
+        """Ours: a real click from the tracker (see clickspace). Not ours:
+        another affiliate's click, which the tracker has never seen."""
+        if ours:
+            return clickspace.Ours(cut_short)
+        prefix = self.rng.choice(OTHER_PREFIXES)
         return prefix + "".join(self.rng.choices("0123456789abcdef", k=14))
 
     def customer(self):
@@ -32,6 +36,7 @@ class _Builder:
 
     def add(self, when, merchant, action, click_id, status, commission,
             currency, order_value=None, customer=None):
+        click_id = clickspace.resolve(click_id, merchant, when, self.rng)
         self.rows.append({
             "ref": f"RF-{self._next_id}",
             "when": when,
@@ -86,8 +91,12 @@ def _forkful(b, days, now):
 
 
 def _greenbasket(b, days, now):
-    """Meal kits: £30 per first order, but only if the order is £25+."""
+    """Meal kits: £30 per first order, but only if the order is £25+.
+    Nine days ago its checkout broke for two days: no orders at all."""
+    broken = {(now - timedelta(days=9)).date(), (now - timedelta(days=8)).date()}
     for day in days:
+        if day in broken:
+            continue
         for _ in range(b.rng.randint(4, 7)):
             when = b.random_time(day)
             if when <= now:
@@ -100,6 +109,9 @@ def _planted_cases(b, now):
     day = (now - timedelta(days=5)).date()
     midnight = datetime.combine(day, time(0, 0), tzinfo=timezone.utc)
 
+    # Brightroof: a lead whose click ID the network cut short.
+    b.add(midnight + timedelta(hours=19), "Brightroof", "Lead",
+          b.click_id(cut_short=True), "Confirmed", "150.00", "USD")
     # Brightroof: disqualified lead.
     b.add(midnight + timedelta(hours=16), "Brightroof", "Lead", b.click_id(),
           "Disqualified", "150.00", "USD")

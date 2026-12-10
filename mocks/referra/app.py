@@ -36,7 +36,7 @@ LAYOUT = os.environ.get("REFERRA_LAYOUT", "v1")
 
 STATIC = Path(__file__).parent / "static"
 CONVERSIONS = generate()
-app = FastAPI(title="Referra (mock)", lifespan=lifespan(CONVERSIONS, tick))
+app = FastAPI(title="Referra (mock)", lifespan=lifespan(CONVERSIONS, tick, "referra"))
 app.add_middleware(SessionMiddleware,
                    secret_key=os.environ.get("SESSION_SECRET", "referra-dev-secret"))
 

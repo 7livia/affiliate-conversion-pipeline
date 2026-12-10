@@ -1,0 +1,26 @@
+brand: Parlo
+source: partnerhive
+vertical: language
+timezone: UTC
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag
+
+# Trials are free. Parlo pays 30% of a customer's first subscription payment,
+# which Partnerhive doesn't calculate for us: the payout column is empty.
+rules:
+  - name: rejected
+    when: { status: rejected }
+    then: reversed
+    reason: payment refunded or rejected
+
+  - name: trial
+    when: { event: Trial Start }
+    then: ignored
+    reason: free trial, not payable
+
+  - name: first_payment
+    when: { event: Subscription Payment }
+    then: sale
+    revenue: { percent_of_sale: 30, currency: USD }

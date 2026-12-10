@@ -1,3 +1,5 @@
 -r pipeline/requirements.txt
 -r dashboard/requirements.txt
+# The tests also exercise the mock tracker in-process.
+fastapi==0.115.5
 pytest==8.4.2

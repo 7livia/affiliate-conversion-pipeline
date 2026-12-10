@@ -1,7 +1,12 @@
-"""Plays Kestrel Energy: emails a daily appointments report.
+"""Plays Kestrel Energy, a brand with no portal: someone there emails
+yesterday's appointments to our reports inbox every morning.
 
-On startup it sends the last 7 days of reports (so the demo has data right
-away), then sends yesterday's report every morning after 06:00 Chicago time.
+This is the brand's side only. Our pipeline never sends these: it reads
+the inbox once a day (see pipeline/collectors/email_imap.py).
+
+On start-up it puts the past week's emails in the inbox, as a real inbox
+would already have them. Then it sends yesterday's report every morning
+after 06:00 Chicago time, as an Excel file most days.
 """
 
 import logging
@@ -12,7 +17,8 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from mocks.datagen.kestrel import TZ, appointments_for, backfill_messages, build_report
+from mocks.datagen.kestrel import (TZ, appointments_for, backfill_messages, build_report,
+                                   format_for)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s mailer: %(message)s")
 log = logging.getLogger()
@@ -51,7 +57,8 @@ def main():
         now = datetime.now(TZ)
         yesterday = now.date() - timedelta(days=1)
         if yesterday > last_sent and now.hour >= 6:
-            send([build_report(yesterday, appointments_for(yesterday))])
+            send([build_report(yesterday, appointments_for(yesterday),
+                               fmt=format_for(yesterday))])
             last_sent = yesterday
         time.sleep(CHECK_EVERY_SECONDS)
 

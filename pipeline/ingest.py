@@ -62,7 +62,7 @@ def _first_seen(session, brands):
     return seen
 
 
-def _save(session, decisions: list[Decision], raw_report_id):
+def _save(session, decisions: list[Decision], raw_report_id, changes: list | None = None):
     """Insert new conversions; update changed ones and keep their history.
     Running the same data twice changes nothing.
 
@@ -90,6 +90,13 @@ def _save(session, decisions: list[Decision], raw_report_id):
             "original_currency": d.original_currency,
             "dedupe_key": d.dedupe_key,
         }
+        if changes is not None and (existing is None or any(
+                getattr(existing, f) != values[f] for f in ("type", "revenue_usd"))):
+            changes.append({"brand": r.brand, "conversion": r.conversion_id,
+                            "before_type": existing.type if existing else None,
+                            "before_usd": float(existing.revenue_usd or 0) if existing else 0.0,
+                            "after_type": d.type, "after_usd": float(d.revenue_usd or 0),
+                            "rule": d.rule_applied})
         if existing is None:
             session.add(Conversion(source=r.source, brand=r.brand,
                                    conversion_key=r.conversion_id,
@@ -144,13 +151,13 @@ def _retire_missing(session, rows: list[SourceRow], raw_report_id: int) -> int:
 
 
 def _process(session, rows, raw_report_id, rules, fx, replaces_report_dates,
-             first_seen=None):
+             first_seen=None, changes=None):
     """Rules, then save. Shared by live runs and reprocessing."""
     brands = sorted({r.brand for r in rows})
     if first_seen is None:
         first_seen = _first_seen(session, brands)
     decisions, unknown = apply_rules(rows, rules, fx, first_seen)
-    counts = _save(session, decisions, raw_report_id)
+    counts = _save(session, decisions, raw_report_id, changes)
     if replaces_report_dates and not callable(raw_report_id):
         counts["removed"] = _retire_missing(session, rows, raw_report_id)
     return decisions, unknown, counts
@@ -172,11 +179,14 @@ def record_failed_run(session_factory, source: str, kind: str, message: str):
     rules file), so the failure is visible next to the source's other runs."""
     now = datetime.now(timezone.utc)
     with session_factory() as session:
-        session.add(Run(source=source, status="failed", error_kind=kind,
-                        error=message[:2000], attempts=0, finished_at=now))
+        run = Run(source=source, status="failed", error_kind=kind,
+                  error=message[:2000], attempts=0, finished_at=now)
+        session.add(run)
         session.commit()
+        run_id = run.id
     log.error("[%s] Run failed (%s): %s", source, kind, message)
     _warn_if_failing(session_factory, source)
+    return run_id
 
 
 def run_source(
@@ -192,7 +202,8 @@ def run_source(
     retry_base_delay: float = 15,
     sleep=None,
 ):
-    """Run one source end to end and record the outcome in `runs`.
+    """Run one source end to end, record the outcome in `runs`, and return
+    the run's id.
 
     Fetching is retried after temporary errors. Permanent errors and bugs
     fail the run straight away, with the reason recorded.
@@ -224,7 +235,7 @@ def run_source(
                 run.finished_at = datetime.now(timezone.utc)
                 session.commit()
                 log.info("[%s] Export identical to the last one, skipped.", source)
-                return
+                return run_id
 
             raw = RawReport(run_id=run_id, source=source,
                             content_hash=content_hash, content_type=content_type,
@@ -235,6 +246,10 @@ def run_source(
             rows = _drop_repeats(parse(content))
             decisions, unknown, counts = _process(session, rows, raw.id, rules, fx,
                                                   replaces_report_dates)
+            if unknown:
+                names = sorted({r.brand for r in unknown})
+                run.note = (f"No rules file for {', '.join(names)}, so "
+                            f"{len(unknown)} of its conversions weren't counted.")
 
             run.status = "succeeded"
             run.rows_received = len(rows)
@@ -266,13 +281,17 @@ def run_source(
             run.finished_at = datetime.now(timezone.utc)
             session.commit()
         _warn_if_failing(session_factory, source)
+    return run_id
 
 
 def reprocess_source(session_factory, source: str, parse, rules, fx,
-                     replaces_report_dates: bool = False):
+                     replaces_report_dates: bool = False, preview: list | None = None):
     """Re-apply the current rules to every raw report already stored for a
     source, without contacting the network. This is what keeping the raw
     copies is for: fix a rule, reprocess, and history shows what changed.
+
+    With `preview` (a list), nothing is saved: every conversion whose type
+    or revenue would change is appended to it, and the work is rolled back.
 
     Each conversion is taken from the newest raw report that contains it,
     and every conversion is decided once, so nothing flips back and forth.
@@ -308,7 +327,10 @@ def reprocess_source(session_factory, source: str, parse, rules, fx,
         rows = list(latest.values())
         decisions, unknown, counts = _process(
             session, rows, lambda r: origin[(r.brand, r.conversion_id)],
-            rules, fx, replaces_report_dates, first_seen={})
+            rules, fx, replaces_report_dates, first_seen={}, changes=preview)
+        if preview is not None:
+            session.rollback()
+            return counts
         session.add(Run(source=source, status="reprocessed", rows_received=len(rows),
                         attempts=0, started_at=started,
                         finished_at=datetime.now(timezone.utc)))

@@ -8,7 +8,7 @@ Data is relative to "today", so the demo always looks current.
 import random
 from datetime import date, datetime, time, timedelta, timezone
 
-from mocks.datagen import pace
+from mocks.datagen import clickspace, pace
 
 # Click IDs starting with this prefix are ours. Everything else belongs
 # to other affiliates and must be ignored by the pipeline.
@@ -38,8 +38,12 @@ class _Builder:
         self.rows = []
         self._next_id = 100001
 
-    def click_id(self, ours=True):
-        prefix = OUR_CLICK_PREFIX if ours else self.rng.choice(OTHER_PREFIXES)
+    def click_id(self, ours=True, cut_short=False):
+        """Ours: a real click from the tracker (see clickspace). Not ours:
+        another affiliate's click, which the tracker has never seen."""
+        if ours:
+            return clickspace.Ours(cut_short)
+        prefix = self.rng.choice(OTHER_PREFIXES)
         return prefix + "".join(self.rng.choices("0123456789abcdef", k=14))
 
     def random_time(self, day):
@@ -55,6 +59,7 @@ class _Builder:
 
     def add(self, when, advertiser, event, click_id, status, payout, currency,
             sale_amount="", sub1="", sub2=""):
+        click_id = clickspace.resolve(click_id, advertiser, when, self.rng)
         self.rows.append({
             "Conversion ID": f"PH-{self._next_id}",
             "Date (UTC)": when.strftime("%Y-%m-%d %H:%M:%S"),
@@ -74,10 +79,13 @@ class _Builder:
 
 def _sunforge(b, days, now):
     """Solar leads. $180 shown per lead, but only homeowners are payable.
-    Adv Sub 1 = homeowner yes/no, Adv Sub 2 = hashed phone number."""
+    Adv Sub 1 = homeowner yes/no, Adv Sub 2 = hashed phone number.
+    Six days ago a local TV feature sent it three times the usual leads."""
     phones = []
+    spike = (now - timedelta(days=6)).date()
     for day in days:
-        for _ in range(b.rng.randint(4, 8)):
+        n = b.rng.randint(4, 8) * (3 if day == spike else 1)
+        for _ in range(n):
             when = b.random_time(day)
             if when > now:
                 continue
@@ -150,6 +158,10 @@ def _planted_cases(b, now):
     # Not a homeowner: shown with a payout, but not payable.
     b.add(midnight + timedelta(hours=11), "SunForge Solar", "New Lead",
           b.click_id(), "approved", "180.00", "USD", sub1="no", sub2="ph_renter01")
+
+    # The network stored this click ID cut short: the tracker won't know it.
+    b.add(midnight + timedelta(hours=17), "Hearth & Ladle", "First Order",
+          b.click_id(cut_short=True), "approved", "40.00", "GBP", sale_amount="61.20")
 
     # A paid first order with no click ID: counts, but gets flagged.
     b.add(midnight + timedelta(hours=19), "Hearth & Ladle", "First Order",

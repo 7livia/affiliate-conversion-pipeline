@@ -12,6 +12,7 @@ from datetime import date
 
 import httpx
 
+from pipeline.collectors.chunks import chunks
 from pipeline.errors import PermanentError, TemporaryError
 from pipeline.retry import backoff_delay
 
@@ -58,20 +59,21 @@ def collect(base_url: str, api_key: str, start: date, end: date,
             transport: httpx.BaseTransport | None = None,
             sleep=time.sleep) -> bytes:
     pages = []
-    page = 1
     with httpx.Client(base_url=base_url, timeout=TIMEOUT_SECONDS, transport=transport,
                       headers={"X-Api-Key": api_key}) as client:
-        while page is not None:
-            if len(pages) >= MAX_PAGES:
-                raise PermanentError(f"Stopped after {MAX_PAGES} pages")
-            body = _get_page(client, {
-                "from": start.isoformat(), "to": end.isoformat(),
-                "page": page, "per_page": PER_PAGE,
-            }, sleep)
-            pages.append(body)
-            page = body.get("next_page")
+        for chunk_start, chunk_end in chunks(start, end):
+            page = 1
+            while page is not None:
+                if len(pages) >= MAX_PAGES:
+                    raise PermanentError(f"Stopped after {MAX_PAGES} pages")
+                body = _get_page(client, {
+                    "from": chunk_start.isoformat(), "to": chunk_end.isoformat(),
+                    "page": page, "per_page": PER_PAGE,
+                }, sleep)
+                pages.append(body)
+                page = body.get("next_page")
 
-    total = pages[0].get("total") if pages else 0
+    total = sum(len(p.get("data", [])) for p in pages)
     log.info("Fetched %d page(s), %s conversions", len(pages), total)
     return json.dumps({"from": start.isoformat(), "to": end.isoformat(),
                        "pages": pages}).encode("utf-8")

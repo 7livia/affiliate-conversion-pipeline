@@ -1,1 +1,2 @@
 tzdata==2025.3
+openpyxl==3.1.5

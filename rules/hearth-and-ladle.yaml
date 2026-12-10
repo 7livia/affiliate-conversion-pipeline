@@ -1,0 +1,19 @@
+brand: Hearth & Ladle
+source: partnerhive
+vertical: meal-kits
+timezone: Europe/London
+
+click_ids:
+  ours_prefix: "7f"
+  missing: count_and_flag    # some of its rows arrive with no click ID
+
+rules:
+  - name: rejected
+    when: { status: rejected }
+    then: reversed
+    reason: order rejected by the advertiser
+
+  - name: first_order
+    when: { event: First Order }
+    then: sale
+    revenue: { fixed: 40, currency: GBP }

@@ -19,13 +19,13 @@ from pipeline.collectors import email_imap
 from pipeline.collectors import partnerhive as partnerhive_collector
 from pipeline.collectors import referra as referra_collector
 
-WINDOW_DAYS = 7  # conversions change after the fact, so re-pull a week
+from pipeline.settings import BACKFILL_DAYS, MAX_MANUAL_DAYS, WINDOW_DAYS  # noqa: F401
 
 
 @dataclass(frozen=True)
 class Source:
     name: str
-    fetch: Callable[[], bytes]
+    fetch: Callable[..., bytes]   # fetch(days=...) -> raw content
     parse: Callable[[bytes], list]
     content_type: str
     # True for sources that send a complete report per day, where a newer
@@ -33,14 +33,14 @@ class Source:
     replaces_report_dates: bool = False
 
 
-def _window(tz):
-    """Last WINDOW_DAYS days, as dates in the network's own timezone."""
+def _window(tz, days):
+    """The last `days` days, as dates in the network's own timezone."""
     end = datetime.now(tz).date()
-    return end - timedelta(days=WINDOW_DAYS - 1), end
+    return end - timedelta(days=days - 1), end
 
 
-def fetch_partnerhive():
-    start, end = _window(timezone.utc)  # Partnerhive dates are UTC
+def fetch_partnerhive(days=WINDOW_DAYS):
+    start, end = _window(timezone.utc, days)  # Partnerhive dates are UTC
     return partnerhive_collector.collect(
         base_url=os.environ["PARTNERHIVE_URL"],
         username=os.environ["PARTNERHIVE_USERNAME"],
@@ -49,8 +49,8 @@ def fetch_partnerhive():
     )
 
 
-def fetch_clickwell():
-    start, end = _window(ZoneInfo("America/New_York"))  # account timezone
+def fetch_clickwell(days=WINDOW_DAYS):
+    start, end = _window(ZoneInfo("America/New_York"), days)  # account timezone
     return clickwell_collector.collect(
         base_url=os.environ["CLICKWELL_URL"],
         api_key=os.environ["CLICKWELL_API_KEY"],
@@ -58,18 +58,19 @@ def fetch_clickwell():
     )
 
 
-def fetch_referra():
+def fetch_referra(days=WINDOW_DAYS):
     # Referra's date range depends on the account timezone, which the
     # collector reads from the page itself.
     return referra_collector.collect(
         base_url=os.environ["REFERRA_URL"],
         email=os.environ["REFERRA_EMAIL"],
         password=os.environ["REFERRA_PASSWORD"],
-        window_days=WINDOW_DAYS,
+        window_days=days,
     )
 
 
-def fetch_kestrel_email():
+def fetch_kestrel_email(days=WINDOW_DAYS):
+    # The mailbox decides what's there; the collector reads the last two weeks.
     return email_imap.collect(
         host=os.environ["IMAP_HOST"],
         port=int(os.environ.get("IMAP_PORT", "143")),
@@ -77,6 +78,7 @@ def fetch_kestrel_email():
         password=os.environ["IMAP_PASSWORD"],
         sender=kestrel_adapter.SENDER,
         use_ssl=os.environ.get("IMAP_SSL", "false").lower() == "true",
+        lookback_days=max(email_imap.LOOKBACK_DAYS, days),
     )
 
 
